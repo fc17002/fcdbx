@@ -1757,6 +1757,26 @@ describe("sqlCompletion scoped context classification", () => {
     expect(context.suggestRoutines).toBe(true);
   });
 
+  it("inserts a single Oracle source alias for unqualified WHERE column completion", () => {
+    const sql = "SELECT * FROM pca.PCA_PATIENT_INFO ppi WHERE PATI";
+    const items = buildSqlCompletionItems(sql, sql.length, {
+      databaseType: "oracle",
+      dialect: "oracle",
+      tables: [{ name: "PCA_PATIENT_INFO", schema: "PCA", type: "table" }],
+      columnsByTable: new Map([
+        [
+          "PCA.PCA_PATIENT_INFO",
+          [
+            { name: "PATIENT_ID", table: "PCA_PATIENT_INFO", schema: "PCA" },
+            { name: "PATIENT_PHOTO", table: "PCA_PATIENT_INFO", schema: "PCA" },
+          ],
+        ],
+      ]),
+    });
+
+    expect(items.find((item) => item.type === "column" && item.label === "PATIENT_ID")).toMatchObject({ apply: "ppi.PATIENT_ID" });
+  });
+
   it("classifies unqualified WHERE field input as column context for unquoted non-ASCII table/schema names", () => {
     const options = { databaseType: "mysql" } as const;
 

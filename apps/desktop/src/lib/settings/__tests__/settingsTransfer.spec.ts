@@ -23,6 +23,17 @@ function fileWithSections(sections: Record<string, unknown>): string {
 }
 
 describe("settingsTransfer", () => {
+  it("round-trips the data grid font size in the appearance category", () => {
+    expect(transferCategoryForKey("tableFontSize")).toBe("appearance");
+    const text = serializeSettingsTransfer({ ...DEFAULT_EDITOR_SETTINGS, tableFontSize: 16 });
+    const result = parseSettingsTransferFile(text);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.editorSettings.tableFontSize).toBe(16);
+    expect(result.value.categories).toContain("appearance");
+  });
+
   it("does not export or reactivate the retired global user visibility setting", () => {
     const text = serializeSettingsTransfer({ ...DEFAULT_EDITOR_SETTINGS, sidebarShowUserAdmin: false });
     expect(JSON.parse(text).settings.editor).not.toHaveProperty("sidebarShowUserAdmin");

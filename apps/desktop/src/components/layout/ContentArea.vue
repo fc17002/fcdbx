@@ -18,7 +18,6 @@ import type { CSSProperties } from "vue";
 import { hexToRgba } from "@/lib/common/color";
 import { useI18n } from "vue-i18n";
 import { provideTabUiState } from "@/lib/tabs/tabUiState";
-import { shouldPinResultRunOnClick } from "@/lib/tabs/resultRunPin";
 import {
   Check,
   ChevronsDown,
@@ -914,7 +913,6 @@ watch(
   },
 );
 const canExportResultArchive = computed(() => props.activeTab.mode === "query" && (!!props.activeTab.result || !!props.activeTab.results?.length || !!props.activeTab.resultRuns?.length));
-const resultAutoSave = computed(() => props.activeTab.resultAutoSave === true);
 const activeResultRunItem = computed(() => resultRuns.value.find((run) => run.active));
 const resultRunRenameOpen = ref(false);
 const resultRunRenameId = ref<string | null>(null);
@@ -1814,6 +1812,15 @@ function toggleResultRunPinned(runId: string) {
   queryStore.toggleResultRunPinned(props.activeTab.id, runId);
 }
 
+async function toggleResultRunPinnedFromTab(runId: string) {
+  if (runId !== props.activeTab.activeResultRunId && !(await selectResultRun(runId))) return;
+  toggleResultRunPinned(runId);
+}
+
+function toggleActiveResultRunPinned() {
+  queryStore.toggleActiveResultRunPinned(props.activeTab.id);
+}
+
 async function closeOtherResultRuns(runId: string) {
   if (!(await queryStore.closeOtherResultRuns(props.activeTab.id, runId))) return;
   await selectResultRun(runId);
@@ -1914,15 +1921,8 @@ function dispatchBeforeResultTabSwitch() {
   window.dispatchEvent(new CustomEvent("dbx:before-tab-switch", { detail: { tabId: props.activeTab.id, fromTabId: props.activeTab.id } }));
 }
 
-/**
- * 点击结果标签：切换显示的同时切换固定状态（issue #9975、#13306）。
- * 未固定的结果会被下一次普通查询复用/覆盖，点击后固定即可保留下来；
- * 点击已固定的结果则直接取消固定，无需再打开右键菜单。
- */
 async function selectResultRunFromTab(runId: string) {
-  if (!(await selectResultRun(runId))) return;
-  const run = resultRuns.value.find((item) => item.id === runId);
-  if (shouldPinResultRunOnClick(run, settingsStore.editorSettings.pinResultTabOnClick)) toggleResultRunPinned(runId);
+  await selectResultRun(runId);
 }
 
 async function focusResultRunByIndex(index: number) {
@@ -1946,11 +1946,6 @@ function onResultRunTabKeydown(event: KeyboardEvent, currentIndex: number) {
   if (targetIndex === undefined || targetIndex < 0) return;
   event.preventDefault();
   void focusResultRunByIndex(targetIndex);
-}
-
-function toggleResultAutoSave() {
-  const enabled = queryStore.toggleResultAutoSave(props.activeTab.id);
-  toast(t(enabled ? "tabs.autoKeepResultsEnabled" : "tabs.autoKeepResultsDisabled"), 2500);
 }
 
 function selectResultItem(item: (typeof visibleResultItems.value)[number]) {
@@ -2382,19 +2377,6 @@ defineExpose({
               shared pane and no way to collapse it (#8233).
             -->
             <div v-if="hasQueryOutput || resultOnly" class="flex h-10 shrink-0 items-center gap-1 border-b bg-muted/20 px-2">
-              <Button
-                v-if="activeTab.mode === 'query' && activeTab.result"
-                variant="ghost"
-                size="icon"
-                class="h-6 w-7 shrink-0"
-                :class="resultAutoSave ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
-                :title="resultAutoSave ? t('tabs.autoKeepResultsEnabled') : t('tabs.autoKeepResults')"
-                :aria-label="resultAutoSave ? t('tabs.autoKeepResultsEnabled') : t('tabs.autoKeepResults')"
-                :aria-pressed="resultAutoSave"
-                @click="toggleResultAutoSave"
-              >
-                <Pin class="h-3.5 w-3.5" :class="{ 'fill-current': resultAutoSave }" />
-              </Button>
               <Button v-if="canCloseQueryResult" variant="ghost" size="icon" class="h-6 w-7 shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground" :title="t('tabs.closeResult')" :aria-label="t('tabs.closeResult')" @click="closeCurrentQueryResult">
                 <X class="h-3.5 w-3.5" />
               </Button>
@@ -2424,6 +2406,7 @@ defineExpose({
                             :data-active-result-run="run.active ? 'true' : undefined"
                             class="flex h-full select-none items-center gap-1 whitespace-nowrap pl-2.5 pr-1 text-xs font-medium outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
                             @click="selectResultRunFromTab(run.id)"
+                            @dblclick.stop.prevent="toggleResultRunPinnedFromTab(run.id)"
                             @keydown="onResultRunTabKeydown($event, runIndex)"
                             @mousedown.middle.stop.prevent="removeResultRun(run.id)"
                           >
@@ -3137,6 +3120,20 @@ defineExpose({
                     @select-view="selectOutputView(activeTab.id, $event)"
                     @select-result-mode="setRedisResultViewMode"
                   />
+                  <Button
+                    v-if="activeTab.mode === 'query' && activeTab.result"
+                    data-active-result-pin
+                    variant="ghost"
+                    size="icon"
+                    class="h-5 w-6 shrink-0"
+                    :class="activeResultRunItem?.pinned ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'"
+                    :title="t(activeResultRunItem?.pinned ? 'tabs.unpinResultRun' : 'tabs.pinResultRun')"
+                    :aria-label="t(activeResultRunItem?.pinned ? 'tabs.unpinResultRun' : 'tabs.pinResultRun')"
+                    :aria-pressed="activeResultRunItem?.pinned === true"
+                    @click="toggleActiveResultRunPinned"
+                  >
+                    <Pin class="h-3.5 w-3.5" :class="{ 'fill-current': activeResultRunItem?.pinned }" />
+                  </Button>
                   <template v-if="activeElasticsearchRawBody">
                     <div class="mx-1 h-4 w-px bg-border" />
                     <button

@@ -43,14 +43,13 @@ function makeSettings(overrides: Partial<EditorSettings> = {}): EditorSettings {
 }
 
 describe("EDITOR_SETTINGS_DRAFT_KEYS", () => {
-  it("tracks the result-tab click setting in the draft without changing saved settings", () => {
-    const settings = makeSettings({ pinResultTabOnClick: true });
-    const draft = editorSettingsDraftFromSettings(settings);
-    const base = editorSettingsDraftFromSettings(settings);
-    draft.pinResultTabOnClick = false;
-    expect(settings.pinResultTabOnClick).toBe(true);
-    expect(editorSettingsDraftChanged(draft, base)).toBe(true);
-    expect(editorSettingsPatchFromDraft(draft, base)).toMatchObject({ pinResultTabOnClick: false });
+  it("captures and saves the data grid font size", () => {
+    expect(EDITOR_SETTINGS_DRAFT_KEYS).toContain("tableFontSize");
+    const base = editorSettingsDraftFromSettings(makeSettings({ tableFontSize: 13 }));
+    const draft = editorSettingsDraftFromSettings(makeSettings({ tableFontSize: 16 }));
+
+    expect(draft.tableFontSize).toBe(16);
+    expect(editorSettingsPatchFromDraft(draft, base)).toEqual({ tableFontSize: 16 });
   });
 
   it("captures and saves the column comment placement preference", () => {

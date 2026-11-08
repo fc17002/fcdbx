@@ -69,8 +69,8 @@ export function useDataGridActions(activeTab: ComputedRef<QueryTab | undefined>)
   }
 
   function refreshActiveResultRunOptions(tab: QueryTab): { refreshActiveResultRun?: boolean } {
-    // Reloads/pagination/sorting re-run the displayed SQL; they are result-view
-    // operations and must not capture another result run when auto-keep is on.
+    // Reloads/pagination/sorting re-run the displayed SQL and update the current
+    // result run in place instead of creating another result tab.
     return tab.mode === "query" ? { refreshActiveResultRun: true } : {};
   }
 

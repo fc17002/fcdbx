@@ -86,7 +86,6 @@ export interface SavedOpenTab {
   resultCacheKey?: string;
   resultRuns?: SavedQueryResultRun[];
   activeResultRunId?: string;
-  resultAutoSave?: boolean;
   uiState?: QueryTab["uiState"];
 }
 
@@ -259,11 +258,9 @@ export function serializeOpenTabs(tabs: QueryTab[]): SavedOpenTab[] {
         }
       : {}),
     ...(tab.mode === "query" && tab.activeResultRunId !== undefined ? { activeResultRunId: tab.activeResultRunId } : {}),
-    ...(tab.mode === "query" && typeof tab.resultAutoSave === "boolean" ? { resultAutoSave: tab.resultAutoSave } : {}),
     ...(tab.pluginWorkbench ? { pluginWorkbench: tab.pluginWorkbench } : {}),
     ...(tab.pluginFilesystem ? { pluginFilesystem: tab.pluginFilesystem } : {}),
     ...(tab.uiState ? { uiState: sanitizeTabUiState(tab.uiState) } : {}),
-    ...(tab.mode === "query" && tab.resultAutoSave ? { resultAutoSave: true } : {}),
   }));
 }
 
@@ -331,7 +328,6 @@ function restoreOpenTabsArray(parsed: unknown, rawActiveTabId: string | null, op
         resultCacheState: mode !== "data" && tab.resultCacheKey ? "disk" : undefined,
         resultRuns,
         activeResultRunId: resultRuns?.some((run) => run.id === tab.activeResultRunId) ? tab.activeResultRunId : resultRuns?.[0]?.id,
-        resultAutoSave: mode === "query" && typeof tab.resultAutoSave === "boolean" ? tab.resultAutoSave : undefined,
         uiState: restoredTabUiState(tab),
       };
     });

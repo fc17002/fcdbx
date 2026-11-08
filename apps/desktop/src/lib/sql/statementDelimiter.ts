@@ -19,7 +19,7 @@ export function trailingStatementDelimiterPosition(source: StatementDelimiterSou
 
 export function cursorBelongsToTrailingStatementDelimiter(source: StatementDelimiterSource, rangeTo: number, cursorPos: number): boolean {
   if (cursorPos < rangeTo) return false;
-  const delimiterPos = trailingStatementDelimiterPosition(source, rangeTo);
+  const delimiterPos = trailingStatementDelimiterPosition(source, rangeTo) ?? trailingStatementDelimiterPositionAcrossComments(source, rangeTo);
   if (delimiterPos === null) return false;
   if (cursorPos <= delimiterPos + 1) return true;
 
@@ -28,6 +28,69 @@ export function cursorBelongsToTrailingStatementDelimiter(source: StatementDelim
   // 块注释自身可以跨行，但注释之外的换行仍表示光标已进入下一行
   // 否则行尾注释后的光标会被下一条语句的前置区域错误认领
   return trailingGapIsWhitespaceOrComment(afterDelimiter);
+}
+
+/**
+ * Execution ownership may cross disabled predicates/comments before a standalone
+ * delimiter (`SELECT ...\n-- AND disabled\n;`). The visual statement frame stays
+ * tight by continuing to use `trailingStatementDelimiterPosition` above.
+ */
+function trailingStatementDelimiterPositionAcrossComments(source: StatementDelimiterSource, rangeTo: number): number | null {
+  let delimiterPos = rangeTo;
+  let leftStatementLine = false;
+  let triviaLineHasComment = false;
+
+  while (delimiterPos < source.length) {
+    const char = sliceSource(source, delimiterPos, delimiterPos + 1);
+    const next = sliceSource(source, delimiterPos + 1, delimiterPos + 2);
+
+    if (char === "\n") {
+      // A comment line is valid trivia; a genuinely blank line still separates
+      // the statement from any later delimiter.
+      if (leftStatementLine && !triviaLineHasComment) return null;
+      leftStatementLine = true;
+      triviaLineHasComment = false;
+      delimiterPos += 1;
+      continue;
+    }
+    if (/\s/u.test(char)) {
+      delimiterPos += 1;
+      continue;
+    }
+
+    if ((char === "-" && next === "-") || (char === "/" && next === "/") || (char === "#" && next !== "{")) {
+      triviaLineHasComment = true;
+      delimiterPos += char === "#" ? 1 : 2;
+      while (delimiterPos < source.length && sliceSource(source, delimiterPos, delimiterPos + 1) !== "\n") delimiterPos += 1;
+      continue;
+    }
+
+    if (char === "/" && next === "*") {
+      triviaLineHasComment = true;
+      delimiterPos += 2;
+      let closed = false;
+      while (delimiterPos < source.length) {
+        const blockChar = sliceSource(source, delimiterPos, delimiterPos + 1);
+        const blockNext = sliceSource(source, delimiterPos + 1, delimiterPos + 2);
+        if (blockChar === "*" && blockNext === "/") {
+          delimiterPos += 2;
+          closed = true;
+          break;
+        }
+        if (blockChar === "\n") {
+          leftStatementLine = true;
+          triviaLineHasComment = true;
+        }
+        delimiterPos += 1;
+      }
+      if (!closed) return null;
+      continue;
+    }
+
+    return char === ";" ? delimiterPos : null;
+  }
+
+  return null;
 }
 
 /**

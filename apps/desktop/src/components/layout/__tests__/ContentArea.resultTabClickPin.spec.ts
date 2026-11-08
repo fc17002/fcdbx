@@ -14,10 +14,19 @@ vi.mock("@/lib/tabs/tabResultCache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tabs/tabResultCache")>()),
   writeTabResultSnapshot: vi.fn().mockResolvedValue(false),
 }));
-vi.mock("@/components/grid/DataGrid.vue", () => ({ __esModule: true, default: { render: () => null } }));
+vi.mock("@/components/grid/DataGrid.vue", async () => {
+  const { h } = await import("vue");
+  return {
+    __esModule: true,
+    default: {
+      setup(_props: unknown, { slots }: { slots: Record<string, ((props: { compact: boolean }) => unknown) | undefined> }) {
+        return () => h("div", slots["result-toolbar-leading"]?.({ compact: false }));
+      },
+    },
+  };
+});
 import ContentArea from "../ContentArea.vue";
 import { useQueryStore } from "@/stores/queryStore";
-import { useSettingsStore } from "@/stores/settingsStore";
 
 const cleanups: Array<() => void> = [];
 afterEach(async () => {
@@ -27,11 +36,9 @@ afterEach(async () => {
   window.localStorage?.clear();
 });
 
-async function mountResults(enabled: boolean, pinned = false) {
+async function mountResults(pinned = false) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  const settings = useSettingsStore();
-  settings.editorSettings.pinResultTabOnClick = enabled;
   const result: QueryResult = { columns: ["id"], rows: [[1]], affected_rows: 0, execution_time_ms: 1 };
   const tab = reactive<QueryTab>({
     id: "query",
@@ -71,43 +78,48 @@ async function mountResults(enabled: boolean, pinned = false) {
   app.use(createI18n({ legacy: false, locale: "en", messages: { en: {} }, missingWarn: false, fallbackWarn: false }));
   app.mount(host);
   cleanups.push(() => app.unmount());
+  await vi.dynamicImportSettled();
   await nextTick();
   await nextTick();
-  return { host, tab, settings, queries };
+  return { host, tab, queries };
 }
 
-describe("result-tab click pinning", () => {
-  it.each([true, false])("selects the clicked run and only pins when enabled=%s", async (enabled) => {
-    const { host, tab } = await mountResults(enabled);
+describe("manual result-tab pinning", () => {
+  it("selects on single click without changing the pin", async () => {
+    const { host, tab } = await mountResults();
     host.querySelectorAll<HTMLButtonElement>("[data-result-run-tab]")[1]!.click();
     await vi.waitFor(() => expect(tab.activeResultRunId).toBe("second"));
-    for (let index = 0; index < 10; index++) await nextTick();
-    expect(tab.resultRuns![1]!.pinned === true).toBe(enabled);
+    expect(tab.resultRuns![1]!.pinned).toBe(false);
   });
 
-  it("does not unpin retained results when disabled and still permits explicit pinning", async () => {
-    const { host, tab, queries } = await mountResults(false, true);
+  it("pins and unpins only on double click", async () => {
+    const { host, tab } = await mountResults();
+    const second = host.querySelectorAll<HTMLButtonElement>("[data-result-run-tab]")[1]!;
+    second.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(tab.activeResultRunId).toBe("second");
+      expect(tab.resultRuns![1]!.pinned).toBe(true);
+    });
+    second.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await vi.waitFor(() => expect(tab.resultRuns![1]!.pinned).toBeUndefined());
+  });
+
+  it("keeps an existing pin when the tab is only selected", async () => {
+    const { host, tab } = await mountResults(true);
+    expect(tab.resultRuns![1]!.pinned).toBe(true);
     host.querySelectorAll<HTMLButtonElement>("[data-result-run-tab]")[1]!.click();
     await vi.waitFor(() => expect(tab.activeResultRunId).toBe("second"));
     expect(tab.resultRuns![1]!.pinned).toBe(true);
-    queries.toggleResultRunPinned(tab.id, "first");
-    expect(tab.resultRuns![0]!.pinned).toBe(true);
   });
 
-  it("unpins a pinned run on click while the option is enabled (#13306)", async () => {
-    const { host, tab } = await mountResults(true, true);
-    expect(tab.resultRuns![1]!.pinned).toBe(true);
-    host.querySelectorAll<HTMLButtonElement>("[data-result-run-tab]")[1]!.click();
-    await vi.waitFor(() => expect(tab.activeResultRunId).toBe("second"));
-    for (let index = 0; index < 10; index++) await nextTick();
-    expect(tab.resultRuns![1]!.pinned).toBeUndefined();
-  });
-
-  it("applies a setting change to already mounted result tabs", async () => {
-    const { host, tab, settings } = await mountResults(false);
-    settings.editorSettings.pinResultTabOnClick = true;
+  it("pins the current result from the toolbar and creates its result tab when needed", async () => {
+    const { host, tab } = await mountResults();
+    tab.resultRuns = undefined;
+    tab.activeResultRunId = undefined;
     await nextTick();
-    host.querySelectorAll<HTMLButtonElement>("[data-result-run-tab]")[1]!.click();
-    await vi.waitFor(() => expect(tab.resultRuns![1]!.pinned).toBe(true));
+    host.querySelector<HTMLButtonElement>("[data-active-result-pin]")!.click();
+    await vi.waitFor(() => expect(tab.resultRuns).toHaveLength(1));
+    expect(tab.resultRuns?.[0]?.pinned).toBe(true);
+    expect(tab.activeResultRunId).toBe(tab.resultRuns?.[0]?.id);
   });
 });

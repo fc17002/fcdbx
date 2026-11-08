@@ -87,8 +87,8 @@ const emit = defineEmits<{
           <span class="flex min-w-0 items-center gap-1 leading-4">
             <span class="min-w-0 truncate">{{ name }}</span>
           </span>
-          <span v-if="showTypeLine" data-grid-header-type-line class="h-3 min-w-0 truncate text-[10px] font-normal leading-3" :class="[typeClass, { invisible: !columnType }]" :title="columnType || undefined" :aria-hidden="columnType ? undefined : true">{{ columnType }}</span>
-          <span v-if="showCommentLine" data-grid-header-comment-line class="h-3 min-w-0 truncate text-[10px] font-normal leading-3 text-muted-foreground" :class="{ invisible: !columnComment }" :title="columnComment || undefined" :aria-hidden="columnComment ? undefined : true">{{
+          <span v-if="showTypeLine" data-grid-header-type-line class="data-grid-header-metadata-line min-w-0 truncate font-normal" :class="[typeClass, { invisible: !columnType }]" :title="columnType || undefined" :aria-hidden="columnType ? undefined : true">{{ columnType }}</span>
+          <span v-if="showCommentLine" data-grid-header-comment-line class="data-grid-header-metadata-line min-w-0 truncate font-normal text-muted-foreground" :class="{ invisible: !columnComment }" :title="columnComment || undefined" :aria-hidden="columnComment ? undefined : true">{{
             columnComment
           }}</span>
         </span>
@@ -142,6 +142,12 @@ const emit = defineEmits<{
 <style scoped>
 .data-grid-header-cell {
   background-color: rgb(239, 239, 239);
+}
+
+.data-grid-header-metadata-line {
+  min-height: max(12px, calc(var(--dbx-table-font-size, 13px) + 1px));
+  font-size: clamp(10px, calc(var(--dbx-table-font-size, 13px) - 1px), 15px);
+  line-height: max(12px, calc(var(--dbx-table-font-size, 13px) + 1px));
 }
 
 .data-grid-header-cell--dark {

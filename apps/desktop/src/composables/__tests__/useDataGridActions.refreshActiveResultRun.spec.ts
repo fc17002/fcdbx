@@ -58,7 +58,6 @@ vi.mock("@/stores/settingsStore", () => ({
       autoCalculateTotalRows: false,
       pageSize: 100,
       continueOnErrorOnBatch: false,
-      defaultAutoKeepResults: false,
       infiniteScroll: false,
       queryResultMaxRowsEnabled: false,
       queryResultMaxRows: 10_000,
@@ -105,11 +104,10 @@ function resultOf(rows: unknown[][]) {
   return { columns: ["value"], rows, affected_rows: rows.length, execution_time_ms: 1 };
 }
 
-async function createAutoKeepTab() {
+async function createRetainedResultTab() {
   const { useQueryStore } = await import("@/stores/queryStore");
   const store = useQueryStore();
   const tabId = store.createTab("mysql-1", "app", "Query");
-  store.toggleResultAutoSave(tabId);
   const tab = () => store.tabs.find((item) => item.id === tabId)!;
   return { store, tabId, tab };
 }
@@ -153,7 +151,7 @@ describe("useDataGridActions refreshActiveResultRun integration", () => {
     });
   });
 
-  it("refreshes and auto-refreshes the active result run in place, while executions still add a run", async () => {
+  it("refreshes in place and reuses the active unpinned run for a later execution", async () => {
     mocks.executeMulti
       .mockResolvedValueOnce([resultOf([[1]])])
       .mockResolvedValueOnce([resultOf([[2]])])
@@ -162,12 +160,13 @@ describe("useDataGridActions refreshActiveResultRun integration", () => {
       .mockResolvedValueOnce([resultOf([[5]])]);
     const { useQueryStore } = await import("@/stores/queryStore");
     const { useDataGridActions } = await import("@/composables/useDataGridActions");
-    const { tabId, tab } = await createAutoKeepTab();
+    const { tabId, tab } = await createRetainedResultTab();
     const store = useQueryStore();
     const actions = useDataGridActions(computed(() => tab()));
 
-    // Two explicit executions: two result runs (auto-keep semantics).
+    // Pinning the first result makes the next explicit execution create a second run.
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     await store.executeTabSql(tabId, "SELECT value FROM t");
     expect(tab().resultRuns).toHaveLength(2);
     const activeRunId = tab().activeResultRunId!;
@@ -184,9 +183,11 @@ describe("useDataGridActions refreshActiveResultRun integration", () => {
     expect(tab().activeResultRunId).toBe(activeRunId);
     expect(tab().result?.rows).toEqual([[4]]);
 
-    // Run / Cmd+Enter is still an execution and adds a result run.
+    // Run / Cmd+Enter replaces the reusable unpinned result while the pinned
+    // first result remains available.
     await actions.onExecuteSql(tabId, "SELECT value FROM t");
-    expect(tab().resultRuns).toHaveLength(3);
+    expect(tab().resultRuns).toHaveLength(2);
+    expect(tab().activeResultRunId).toBe(activeRunId);
     expect(tab().result?.rows).toEqual([[5]]);
   });
 });

@@ -1495,23 +1495,6 @@ export const useQueryStore = defineStore("query", () => {
     return true;
   }
 
-  function initializeResultAutoSave(tab: QueryTab) {
-    if (tab.mode === "query" && tab.resultAutoSave === undefined && settingsStore.editorSettings.defaultAutoKeepResults === true) {
-      tab.resultAutoSave = true;
-    }
-  }
-
-  // Apply after the settings mutation completes, never during tab registration
-  // or restoration while the workspace still has incomplete group membership.
-  watch(
-    () => settingsStore.editorSettings.defaultAutoKeepResults,
-    (enabled) => {
-      for (const tab of tabs.value) {
-        if (tab.mode === "query") setResultAutoSave(tab, enabled === true);
-      }
-    },
-  );
-
   /**
    * Atomically registers a freshly built tab: the tab joins the focused group
    * and (by default) becomes that group's active tab and the global active tab
@@ -1521,7 +1504,6 @@ export const useQueryStore = defineStore("query", () => {
    */
   function registerOpenTab(tab: QueryTab, options: { activate?: boolean; insertAfterTabId?: string } = {}): string {
     assertUpdateAllowsInteraction();
-    initializeResultAutoSave(tab);
     const anchorIndex = options.insertAfterTabId ? tabs.value.findIndex((item) => item.id === options.insertAfterTabId) : -1;
     if (anchorIndex >= 0) {
       tabs.value.splice(anchorIndex + 1, 0, tab);
@@ -2213,6 +2195,15 @@ export const useQueryStore = defineStore("query", () => {
     return run.pinned === true;
   }
 
+  function toggleActiveResultRunPinned(id: string): boolean | undefined {
+    const tab = tabs.value.find((item) => item.id === id);
+    if (!tab || tab.mode !== "query" || !tab.result) return undefined;
+    if (!tab.activeResultRunId) {
+      captureDisplayedResultRun(tab, tab.resultBaseSql ?? tab.lastExecutedSql ?? tab.sql);
+    }
+    return tab.activeResultRunId ? toggleResultRunPinned(id, tab.activeResultRunId) : undefined;
+  }
+
   function renameResultRun(id: string, runId: string, title: string): boolean {
     const trimmed = title.trim();
     if (!trimmed) return false;
@@ -2583,20 +2574,6 @@ export const useQueryStore = defineStore("query", () => {
     return runId;
   }
 
-  function toggleResultAutoSave(id: string): boolean {
-    const tab = tabs.value.find((t) => t.id === id);
-    if (!tab || tab.mode !== "query") return false;
-    setResultAutoSave(tab, tab.resultAutoSave !== true);
-    return tab.resultAutoSave === true;
-  }
-
-  function setResultAutoSave(tab: QueryTab, enabled: boolean) {
-    tab.resultAutoSave = enabled;
-    if (enabled && !tab.isExecuting && tab.result && !tab.activeResultRunId) {
-      captureDisplayedResultRun(tab, tab.resultBaseSql ?? tab.lastExecutedSql ?? tab.sql);
-    }
-  }
-
   /**
    * Whether the active result run currently owns the displayed result object.
    * Background follow-ups (metadata analysis, row counts) may only persist their
@@ -2613,11 +2590,27 @@ export const useQueryStore = defineStore("query", () => {
     if (!tab.activeResultRunId || !tab.resultRuns?.length) return;
     const index = tab.resultRuns.findIndex((run) => run.id === tab.activeResultRunId);
     if (index < 0) return;
-    const previousRun = tab.resultRuns[index];
+    const previousRun = tab.resultRuns[index]!;
+    const primaryResult = tab.results?.[0] ?? tab.result;
+    const replacedLogicalResult = !!sql && (previousRun.sql !== sql || previousRun.connectionId !== tab.connectionId);
     const run = {
-      ...tab.resultRuns[index],
+      ...previousRun,
       ...(sql ? { sql } : {}),
-      connectionId: sql ? tab.connectionId : tab.resultRuns[index].connectionId,
+      connectionId: sql ? tab.connectionId : previousRun.connectionId,
+      ...(sql
+        ? {
+            sourceLabel: primaryResult?.sourceLabel,
+            sourceName: primaryResult?.sourceName,
+            sourceLabelKind: primaryResult?.sourceLabelKind,
+          }
+        : {}),
+      ...(replacedLogicalResult
+        ? {
+            title: `Run ${previousRun.sequence}`,
+            customTitle: false,
+            createdAt: Date.now(),
+          }
+        : {}),
       result: tab.result,
       results: tab.results,
       activeResultIndex: tab.activeResultIndex,
@@ -2673,8 +2666,6 @@ export const useQueryStore = defineStore("query", () => {
       captureDisplayedResultRun(tab, sql, Date.now(), { ...options, reuseResultCacheKey: false });
     } else if (tab.activeResultRunId) {
       syncActiveResultRunFromDisplayed(tab, sql);
-    } else if (tab.resultAutoSave) {
-      captureDisplayedResultRun(tab, sql);
     }
   }
 
@@ -2789,7 +2780,6 @@ export const useQueryStore = defineStore("query", () => {
         repairRestoredDataTabTableIdentity(tab, effectiveDatabaseTypeForConnection(connection));
       }
     }
-    restored.tabs.forEach(initializeResultAutoSave);
     tabs.value = restored.tabs;
     for (const tab of restored.tabs) {
       if (tab.mode === "data") {
@@ -2942,7 +2932,6 @@ export const useQueryStore = defineStore("query", () => {
       mode: t.mode,
       detachedConnectionName: t.detachedConnectionName,
       autoCommit: t.autoCommit,
-      resultAutoSave: t.resultAutoSave,
       uiState: t.uiState,
       structureTableName: t.structureTableName,
       structureExactIdentity: t.structureExactIdentity,
@@ -3164,7 +3153,6 @@ export const useQueryStore = defineStore("query", () => {
       const restoredResult = restoreCachedResultPayload(restoredTab, await readTabResultSnapshot(handoff.resultCacheKey));
       if (!restoredResult) restoredTab.resultCacheState = "missing";
     }
-    initializeResultAutoSave(restoredTab);
     const existingIndex = tabs.value.findIndex((tab) => tab.id === handoff.tabId);
     if (existingIndex >= 0) {
       tabs.value.splice(existingIndex, 1, restoredTab);
@@ -5619,7 +5607,6 @@ export const useQueryStore = defineStore("query", () => {
       whereInput: original.whereInput,
       previewSql: original.previewSql,
     };
-    initializeResultAutoSave(newTab);
     if (newTab.mode === "data") {
       // Seed builder state before the new grid mounts; the combined WHERE alone
       // cannot recover which conditions belong to the manual input or quick UI.
@@ -5659,8 +5646,6 @@ export const useQueryStore = defineStore("query", () => {
     if (tabs.value.some((t) => t.id === restoredTab.id)) {
       restoredTab.id = uuid();
     }
-
-    initializeResultAutoSave(restoredTab);
 
     let targetGroup = entry.groupId ? groups.value.find((g) => g.id === entry.groupId) : undefined;
     if (!targetGroup) {
@@ -8160,12 +8145,7 @@ export const useQueryStore = defineStore("query", () => {
       sourceTraceId?: string;
       skipEnsureConnected?: boolean;
       openInNewResultTab?: boolean;
-      /**
-       * Re-run the displayed result in place: refresh / auto-refresh / page /
-       * sort are result-view operations, so with "auto-keep results" enabled
-       * they update the current result run instead of capturing a new one.
-       * Explicit executions keep capturing runs.
-       */
+      /** Re-run the displayed result in place for refresh / auto-refresh / page / sort operations. */
       refreshActiveResultRun?: boolean;
       targetContext?: SqlExecutionTargetContext;
       executionTarget?: MultiDbExecutionTarget;
@@ -8185,20 +8165,14 @@ export const useQueryStore = defineStore("query", () => {
     if (pendingResultRunPreparations.has(tab)) return false;
 
     const openInNewResultTab = tab.mode === "query" && options?.openInNewResultTab === true;
-    // Auto-saved results need two independent decisions: keep the currently
-    // displayed run visible while the request is pending, then capture the new
-    // response as another run. Previously `resultAutoSave` only made the latter
-    // decision after clearing the displayed payload, which caused the result
-    // toolbar and grid to briefly disappear before the next Run was added.
-    // A refresh of the displayed result is not a new execution: it must update
-    // the active result run in place even when auto-keep is enabled, otherwise
-    // every refresh/auto-refresh tick would add a result tab (issue #13043).
+    // Keep a pinned result visible while the request is pending, then either
+    // reuse an unpinned run or capture the response in a new run. A refresh of
+    // the displayed result updates that run in place instead of adding a tab.
     const refreshActiveResultRun = tab.mode === "query" && options?.refreshActiveResultRun === true && !!tab.activeResultRunId;
-    const captureAutoSavedResultRun = tab.mode === "query" && tab.resultAutoSave === true && !refreshActiveResultRun && (!!tab.activeResultRunId || (!!tab.result && !isQueryExecutionErrorResult(tab.result)));
-    let captureResultRun = openInNewResultTab || captureAutoSavedResultRun;
+    let captureResultRun = openInNewResultTab;
     let resultRunToRestore: string | undefined;
     let reuseResultRun = false;
-    if (!captureResultRun && tab.mode === "query" && !tab.resultAutoSave && tab.activeResultRunId) {
+    if (!refreshActiveResultRun && !captureResultRun && tab.mode === "query" && tab.activeResultRunId) {
       const activeRun = tab.resultRuns?.find((run) => run.id === tab.activeResultRunId);
       if (activeRun?.pinned) {
         const reusableRun = tab.resultRuns?.find((run) => !run.pinned);
@@ -8258,8 +8232,9 @@ export const useQueryStore = defineStore("query", () => {
     // An error/cancelled result has no dataset to preserve; clearing it lets
     // QueryLoadingState display the live elapsed execution timer (issue #12749).
     const preserveQueryResultDuringExecution = tab.mode === "query" && !!tab.result && !isQueryExecutionErrorResult(tab.result) && !captureResultRun;
-    const preserveResultDuringExecution = batchResume !== undefined || (options?.preserveResultDuringExecution === true && (!tab.result || !isQueryExecutionErrorResult(tab.result))) || captureAutoSavedResultRun || refreshActiveResultRun || preserveQueryResultDuringExecution;
-    const updateActiveResultRun = !!tab.activeResultRunId && preserveResultDuringExecution;
+    const preserveCapturedResultDuringExecution = captureResultRun && !!tab.activeResultRunId && !!tab.result;
+    const preserveResultDuringExecution = batchResume !== undefined || (options?.preserveResultDuringExecution === true && (!tab.result || !isQueryExecutionErrorResult(tab.result))) || refreshActiveResultRun || preserveQueryResultDuringExecution || preserveCapturedResultDuringExecution;
+    const updateActiveResultRun = !!tab.activeResultRunId && preserveResultDuringExecution && !captureResultRun;
     tab.isExecuting = true;
     tab.executingResultRunId = !captureResultRun && updateActiveResultRun ? tab.activeResultRunId : null;
     // The run this execution updates in place, locked before any await. Completion
@@ -8294,7 +8269,7 @@ export const useQueryStore = defineStore("query", () => {
       tab.batchSqlExecution = undefined;
       liveBatchSqlExecutions.delete(tab);
     }
-    if (!updateActiveResultRun) {
+    if (!updateActiveResultRun && !captureResultRun) {
       tab.activeResultRunId = undefined;
     }
     if (!options?.preserveTotalRowCountDuringExecution) {
@@ -10005,7 +9980,9 @@ export const useQueryStore = defineStore("query", () => {
             syncActiveResultRunFromDisplayed(current);
           }
         }
-        if (captureResultRun && !current.activeResultRunId) {
+        const pendingResultRunId = pendingResultRunRestores.get(executionId);
+        const shouldRestoreCapturedResult = captureResultRun && (!current.activeResultRunId || ((!producedResult || !current.result) && current.activeResultRunId === pendingResultRunId));
+        if (shouldRestoreCapturedResult) {
           restorePendingResultRun(current, executionId);
         } else {
           pendingResultRunRestores.delete(executionId);
@@ -11892,9 +11869,9 @@ export const useQueryStore = defineStore("query", () => {
     setExecutingWithId,
     setErrorResult,
     invalidateResultEstimateForPayload,
-    toggleResultAutoSave,
     setActiveResultRun,
     toggleResultRunPinned,
+    toggleActiveResultRunPinned,
     renameResultRun,
     unpinAllResultRuns,
     closeOtherResultRuns,

@@ -1237,6 +1237,25 @@ GET /_cat/indices`;
     expect(statementRangeAtCursor(sql, delimiterPos + 1)?.sql.trim()).toBe("SELECT *\nFROM system_dept");
   });
 
+  it("keeps a standalone semicolon after a disabled line-comment predicate on the current statement", () => {
+    const sql = `select * from bds.BDS_CODE_TABLE bct
+where 1=1
+and bct.TYPE_NAME = '给药途径'
+--and bct.t_id='1'
+;
+
+select * from emr.ttempk;`;
+    const delimiterPos = sql.indexOf(";");
+    const expected = `select * from bds.BDS_CODE_TABLE bct
+where 1=1
+and bct.TYPE_NAME = '给药途径'`;
+
+    expect(statementRangeAtCursor(sql, delimiterPos, "oracle")?.sql).toBe(expected);
+    expect(statementRangeAtCursor(sql, delimiterPos + 1, "oracle")?.sql).toBe(expected);
+    const candidates = buildExecutionCandidates(sql, delimiterPos + 1, "oracle");
+    expect(executionCandidateForMode(candidates, "current")?.sql).toBe(expected);
+  });
+
   it("assigns a standalone trailing semicolon to the final soft statement", () => {
     const sql = "SELECT * FROM `t_0001`\nSELECT * FROM `t_0001` LIMIT 1\n;";
     const delimiterPos = sql.lastIndexOf(";");

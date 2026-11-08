@@ -2163,8 +2163,8 @@ test("completed query executions append result runs and select the latest run", 
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select 1");
+    store.toggleActiveResultRunPinned(tabId);
     await store.executeTabSql(tabId, "select 2");
 
     const tab = store.tabs.find((item) => item.id === tabId);
@@ -2186,7 +2186,7 @@ test("completed query executions append result runs and select the latest run", 
   }
 });
 
-test("auto-saved result stays visible until the next run is ready", async () => {
+test("pinned result stays visible until the next run is ready", async () => {
   const restoreStorage = installMemoryStorage();
   setActivePinia(createPinia());
   const connectionStore = useConnectionStore();
@@ -2233,8 +2233,8 @@ test("auto-saved result stays visible until the next run is ready", async () => 
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select 1");
+    store.toggleActiveResultRunPinned(tabId);
 
     const tab = store.tabs.find((item) => item.id === tabId);
     assert.ok(tab?.resultRuns?.[0]);
@@ -2264,7 +2264,7 @@ test("auto-saved result stays visible until the next run is ready", async () => 
   }
 });
 
-test("canceling an auto-saved execution restores the displayed run", async () => {
+test("canceling an execution restores the displayed pinned run", async () => {
   const restoreStorage = installMemoryStorage();
   setActivePinia(createPinia());
   const connectionStore = useConnectionStore();
@@ -2315,8 +2315,8 @@ test("canceling an auto-saved execution restores the displayed run", async () =>
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select 1");
+    store.toggleActiveResultRunPinned(tabId);
 
     const tab = store.tabs.find((item) => item.id === tabId);
     assert.ok(tab?.resultRuns?.[0]);
@@ -2336,7 +2336,7 @@ test("canceling an auto-saved execution restores the displayed run", async () =>
   }
 });
 
-test("a failed auto-saved execution keeps the prior run and adds an error run", async () => {
+test("a failed execution keeps the prior pinned run and adds an error run", async () => {
   const restoreStorage = installMemoryStorage();
   setActivePinia(createPinia());
   const connectionStore = useConnectionStore();
@@ -2373,8 +2373,8 @@ test("a failed auto-saved execution keeps the prior run and adds an error run", 
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select 1");
+    store.toggleActiveResultRunPinned(tabId);
     await store.executeTabSql(tabId, "select broken");
 
     const tab = store.tabs.find((item) => item.id === tabId);
@@ -2545,8 +2545,8 @@ test("kept result runs evict inactive payloads without losing switch or archive 
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select 1");
+    store.toggleActiveResultRunPinned(tabId);
     await store.executeTabSql(tabId, "select 2");
 
     const tab = store.tabs.find((item) => item.id === tabId);
@@ -2621,8 +2621,8 @@ test("removing the active result run restores a disk-backed adjacent run", async
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select 1");
+    store.toggleActiveResultRunPinned(tabId);
     await store.executeTabSql(tabId, "select 2");
 
     const tab = store.tabs.find((item) => item.id === tabId);
@@ -2642,7 +2642,7 @@ test("removing the active result run restores a disk-backed adjacent run", async
   }
 });
 
-test("failed query executions append switchable error result runs", async () => {
+test("a failed query without retained results displays its error directly", async () => {
   const restoreStorage = installMemoryStorage();
   setActivePinia(createPinia());
   const connectionStore = useConnectionStore();
@@ -2667,13 +2667,11 @@ test("failed query executions append switchable error result runs", async () => 
 
   try {
     const tabId = store.createTab("conn-1", "db", "Query");
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "select broken");
 
     const tab = store.tabs.find((item) => item.id === tabId);
-    assert.equal(tab?.resultRuns?.length, 1);
-    assert.equal(tab?.activeResultRunId, tab?.resultRuns?.[0]?.id);
-    assert.deepEqual(tab?.resultRuns?.[0]?.result?.columns, ["Error"]);
+    assert.equal(tab?.resultRuns, undefined);
+    assert.equal(tab?.activeResultRunId, undefined);
     assert.deepEqual(tab?.result?.columns, ["Error"]);
   } finally {
     globalThis.fetch = originalFetch;

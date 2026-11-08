@@ -6172,7 +6172,27 @@ function normalizeCompletionKey(key: string): string {
 }
 
 function buildColumnApply(column: SqlCompletionColumn & { displayLabel: string }, context: SqlCompletionContext, dialect?: SqlCompletionApplyDialect, columnName = quoteCompletionApplyIdentifier(column.name, dialect)): string {
-  if (context.qualifier || column.displayLabel === column.name || !column.displayLabel.includes(".")) {
+  // The semantic completion path can retain an alias-column intent while a
+  // quoted partial identifier temporarily leaves `qualifier` empty. In both
+  // forms the qualifier already exists in the document and must not be
+  // inserted a second time.
+  if (context.qualifier || context.contextKind === "alias_column" || context.exclusiveColumnSuggestions) {
+    return columnName;
+  }
+  // An explicit row-source alias is part of the query author's chosen naming
+  // convention. Reuse it for bare SELECT column completions even when there is
+  // only one source, so `FROM patients p WHERE pat` completes to `p.patient_id`
+  // instead of silently dropping the alias. Keep UPDATE/INSERT targets bare:
+  // several dialects reject qualified assignment columns in those statements.
+  if (context.statementKind === "select" && !context.selectListColumnContext && column.sourceAlias) {
+    // sourceAlias came from the user's SQL. Preserve the unquoted spelling
+    // instead of applying Oracle's metadata quoting rules (`ppi` must remain
+    // `ppi`, not become the case-sensitive identifier `"ppi"`). Semantic
+    // parsing also retains the exact quoted spelling in sourceQualifierSql.
+    const qualifier = column.sourceQualifierSql ?? column.sourceAlias;
+    return `${qualifier}.${columnName}`;
+  }
+  if (column.displayLabel === column.name || !column.displayLabel.includes(".")) {
     return columnName;
   }
   const qualifier = column.sourceQualifierSql ?? quoteCompletionApplyIdentifier(column.sourceAlias ?? column.table, dialect);

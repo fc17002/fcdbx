@@ -86,7 +86,7 @@ async function mountResults(withRuns = true) {
 describe("query result connection colors", () => {
   it("captures the source connection when retaining an ordinary query result", async () => {
     const { tab } = await mountResults(false);
-    useQueryStore().toggleResultAutoSave(tab.id);
+    useQueryStore().toggleActiveResultRunPinned(tab.id);
     expect(tab.resultRuns?.[0]?.connectionId).toBe("test");
     tab.connectionId = "production";
     await nextTick();

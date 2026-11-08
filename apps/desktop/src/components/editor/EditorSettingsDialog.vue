@@ -72,6 +72,8 @@ import {
   EDITOR_THEMES,
   DEFAULT_EDITOR_SETTINGS,
   DEFAULT_DESKTOP_SETTINGS,
+  TABLE_FONT_SIZE_MIN,
+  TABLE_FONT_SIZE_MAX,
   DEFAULT_SIDEBAR_TABLE_PAGE_SIZE,
   DUCKDB_WORKER_MAX_PROCESSES_MAX,
   DUCKDB_WORKER_MAX_PROCESSES_MIN,
@@ -754,6 +756,7 @@ const editAiFontFamily = ref(settingsStore.editorSettings.aiFontFamily);
 const editAiFontSize = ref<number | string>(settingsStore.editorSettings.aiFontSize);
 const aiTypographySaving = ref(false);
 const editTableFontFamily = ref(settingsStore.editorSettings.tableFontFamily);
+const editTableFontSize = ref(settingsStore.editorSettings.tableFontSize);
 const editUiFontFamily = ref(settingsStore.editorSettings.uiFontFamily);
 const editUiScale = ref(settingsStore.editorSettings.uiScale);
 const editFontSmoothing = ref(settingsStore.editorSettings.fontSmoothing);
@@ -878,8 +881,6 @@ const editDataGridToolbarLayout = ref<DataGridToolbarLayout>(settingsStore.edito
 const editDataGridKeepFilterEditorExpanded = ref(settingsStore.editorSettings.dataGridKeepFilterEditorExpanded);
 const dataGridFilterViewPreviewExpanded = ref(true);
 const editDataGridTextFilterPanelHeight = ref(settingsStore.editorSettings.dataGridTextFilterPanelHeight);
-const editDefaultAutoKeepResults = ref(settingsStore.editorSettings.defaultAutoKeepResults);
-const editPinResultTabOnClick = ref(settingsStore.editorSettings.pinResultTabOnClick);
 const editMultiStatementDefaultView = ref<MultiStatementDefaultView>(settingsStore.editorSettings.multiStatementDefaultView);
 const editDefaultExplainView = ref<DefaultExplainView>(settingsStore.editorSettings.defaultExplainView);
 const editDataGridAutoTransposeSingleRow = ref(settingsStore.editorSettings.dataGridAutoTransposeSingleRow);
@@ -1233,6 +1234,7 @@ function currentEditorSettingsDraft(): EditorSettingsDraft {
     fontFamily: editFontFamily.value,
     fontSize: editFontSize.value,
     tableFontFamily: editTableFontFamily.value,
+    tableFontSize: editTableFontSize.value,
     uiFontFamily: editUiFontFamily.value,
     uiScale: editUiScale.value,
     fontSmoothing: editFontSmoothing.value,
@@ -1308,8 +1310,6 @@ function currentEditorSettingsDraft(): EditorSettingsDraft {
     dataGridToolbarLayout: editDataGridToolbarLayout.value,
     dataGridKeepFilterEditorExpanded: editDataGridKeepFilterEditorExpanded.value,
     dataGridTextFilterPanelHeight: editDataGridTextFilterPanelHeight.value,
-    defaultAutoKeepResults: editDefaultAutoKeepResults.value,
-    pinResultTabOnClick: editPinResultTabOnClick.value,
     multiStatementDefaultView: editMultiStatementDefaultView.value,
     defaultExplainView: editDefaultExplainView.value,
     dataGridAutoTransposeSingleRow: editDataGridAutoTransposeSingleRow.value,
@@ -1938,6 +1938,7 @@ function syncEditorSettingsDraftFromStore() {
   editAiFontFamily.value = settingsStore.editorSettings.aiFontFamily;
   editAiFontSize.value = settingsStore.editorSettings.aiFontSize;
   editTableFontFamily.value = settingsStore.editorSettings.tableFontFamily;
+  editTableFontSize.value = settingsStore.editorSettings.tableFontSize;
   editUiFontFamily.value = settingsStore.editorSettings.uiFontFamily;
   editUiScale.value = settingsStore.editorSettings.uiScale;
   editFontSmoothing.value = settingsStore.editorSettings.fontSmoothing;
@@ -2015,8 +2016,6 @@ function syncEditorSettingsDraftFromStore() {
   editDataGridToolbarLayout.value = settingsStore.editorSettings.dataGridToolbarLayout;
   editDataGridKeepFilterEditorExpanded.value = settingsStore.editorSettings.dataGridKeepFilterEditorExpanded;
   editDataGridTextFilterPanelHeight.value = settingsStore.editorSettings.dataGridTextFilterPanelHeight;
-  editDefaultAutoKeepResults.value = settingsStore.editorSettings.defaultAutoKeepResults;
-  editPinResultTabOnClick.value = settingsStore.editorSettings.pinResultTabOnClick;
   editMultiStatementDefaultView.value = settingsStore.editorSettings.multiStatementDefaultView;
   editDefaultExplainView.value = settingsStore.editorSettings.defaultExplainView;
   editDataGridAutoTransposeSingleRow.value = settingsStore.editorSettings.dataGridAutoTransposeSingleRow;
@@ -2126,6 +2125,7 @@ const editorSettingsDraftRefs: EditorSettingsDraftRefMap = {
   fontFamily: editFontFamily,
   fontSize: editFontSize,
   tableFontFamily: editTableFontFamily,
+  tableFontSize: editTableFontSize,
   uiFontFamily: editUiFontFamily,
   uiScale: editUiScale,
   fontSmoothing: editFontSmoothing,
@@ -2194,8 +2194,6 @@ const editorSettingsDraftRefs: EditorSettingsDraftRefMap = {
   dataGridToolbarLayout: editDataGridToolbarLayout,
   dataGridKeepFilterEditorExpanded: editDataGridKeepFilterEditorExpanded,
   dataGridTextFilterPanelHeight: editDataGridTextFilterPanelHeight,
-  defaultAutoKeepResults: editDefaultAutoKeepResults,
-  pinResultTabOnClick: editPinResultTabOnClick,
   multiStatementDefaultView: editMultiStatementDefaultView,
   defaultExplainView: editDefaultExplainView,
   dataGridAutoTransposeSingleRow: editDataGridAutoTransposeSingleRow,
@@ -2798,6 +2796,7 @@ function resetDefaultsForTab(tab: SettingsCategory) {
     sqlFormatterConfigValid.value = true;
   } else if (tab === "appearance") {
     editTableFontFamily.value = DEFAULT_EDITOR_SETTINGS.tableFontFamily;
+    editTableFontSize.value = DEFAULT_EDITOR_SETTINGS.tableFontSize;
     editUiFontFamily.value = DEFAULT_EDITOR_SETTINGS.uiFontFamily;
     editUiScale.value = DEFAULT_EDITOR_SETTINGS.uiScale;
     editFontSmoothing.value = DEFAULT_EDITOR_SETTINGS.fontSmoothing;
@@ -2880,8 +2879,6 @@ function resetDefaultsForTab(tab: SettingsCategory) {
     editDataGridToolbarLayout.value = DEFAULT_EDITOR_SETTINGS.dataGridToolbarLayout;
     editDataGridKeepFilterEditorExpanded.value = DEFAULT_EDITOR_SETTINGS.dataGridKeepFilterEditorExpanded;
     editDataGridTextFilterPanelHeight.value = DEFAULT_EDITOR_SETTINGS.dataGridTextFilterPanelHeight;
-    editDefaultAutoKeepResults.value = DEFAULT_EDITOR_SETTINGS.defaultAutoKeepResults;
-    editPinResultTabOnClick.value = DEFAULT_EDITOR_SETTINGS.pinResultTabOnClick;
     editMultiStatementDefaultView.value = DEFAULT_EDITOR_SETTINGS.multiStatementDefaultView;
     editDefaultExplainView.value = DEFAULT_EDITOR_SETTINGS.defaultExplainView;
     editDataGridAutoTransposeSingleRow.value = DEFAULT_EDITOR_SETTINGS.dataGridAutoTransposeSingleRow;
@@ -2949,6 +2946,7 @@ function resetAllDefaults() {
   editFontFamily.value = DEFAULT_EDITOR_SETTINGS.fontFamily;
   editFontSize.value = DEFAULT_EDITOR_SETTINGS.fontSize;
   editTableFontFamily.value = DEFAULT_EDITOR_SETTINGS.tableFontFamily;
+  editTableFontSize.value = DEFAULT_EDITOR_SETTINGS.tableFontSize;
   editUiFontFamily.value = DEFAULT_EDITOR_SETTINGS.uiFontFamily;
   editUiScale.value = DEFAULT_EDITOR_SETTINGS.uiScale;
   editFontSmoothing.value = DEFAULT_EDITOR_SETTINGS.fontSmoothing;
@@ -3022,8 +3020,6 @@ function resetAllDefaults() {
   editDataGridToolbarLayout.value = DEFAULT_EDITOR_SETTINGS.dataGridToolbarLayout;
   editDataGridKeepFilterEditorExpanded.value = DEFAULT_EDITOR_SETTINGS.dataGridKeepFilterEditorExpanded;
   editDataGridTextFilterPanelHeight.value = DEFAULT_EDITOR_SETTINGS.dataGridTextFilterPanelHeight;
-  editDefaultAutoKeepResults.value = DEFAULT_EDITOR_SETTINGS.defaultAutoKeepResults;
-  editPinResultTabOnClick.value = DEFAULT_EDITOR_SETTINGS.pinResultTabOnClick;
   editMultiStatementDefaultView.value = DEFAULT_EDITOR_SETTINGS.multiStatementDefaultView;
   editDefaultExplainView.value = DEFAULT_EDITOR_SETTINGS.defaultExplainView;
   editDataGridAutoTransposeSingleRow.value = DEFAULT_EDITOR_SETTINGS.dataGridAutoTransposeSingleRow;
@@ -9146,6 +9142,25 @@ onUnmounted(() => {
                     </template>
                   </SearchableSelect>
                 </div>
+
+                <div class="settings-appearance-field min-w-0">
+                  <Label for="table-font-size">{{ t("grid.tableFontSize") }}</Label>
+                  <Input
+                    id="table-font-size"
+                    type="number"
+                    class="w-24 text-right"
+                    :min="TABLE_FONT_SIZE_MIN"
+                    :max="TABLE_FONT_SIZE_MAX"
+                    :step="1"
+                    :model-value="editTableFontSize"
+                    @update:model-value="
+                      (value: string | number) => {
+                        const n = typeof value === 'string' ? parseInt(value) : value;
+                        if (!isNaN(n)) editTableFontSize = n;
+                      }
+                    "
+                  />
+                </div>
               </div>
 
               <div class="settings-appearance-theme-grid">
@@ -10397,20 +10412,6 @@ onUnmounted(() => {
                       <SelectItem value="desc">{{ t("settings.tableSortDescending") }}</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
-                <div data-settings-search-id="default-auto-keep-results" :class="['settings-item flex items-center justify-between gap-4 rounded-md border bg-muted/20 px-3 py-2', settingsSearchTargetClass('default-auto-keep-results')]">
-                  <div class="min-w-0 space-y-1">
-                    <Label for="default-auto-keep-results">{{ t("settings.defaultAutoKeepResults") }}</Label>
-                    <p class="text-xs text-muted-foreground">{{ t("settings.defaultAutoKeepResultsDescription") }}</p>
-                  </div>
-                  <Switch id="default-auto-keep-results" v-model="editDefaultAutoKeepResults" :aria-label="t('settings.defaultAutoKeepResults')" />
-                </div>
-                <div data-settings-search-id="pin-result-tab-on-click" :class="['settings-item flex items-center justify-between gap-4 rounded-md border bg-muted/20 px-3 py-2', settingsSearchTargetClass('pin-result-tab-on-click')]">
-                  <div class="min-w-0 space-y-1">
-                    <Label for="pin-result-tab-on-click">{{ t("settings.pinResultTabOnClick") }}</Label>
-                    <p class="text-xs text-muted-foreground">{{ t("settings.pinResultTabOnClickDescription") }}</p>
-                  </div>
-                  <Switch id="pin-result-tab-on-click" v-model="editPinResultTabOnClick" :aria-label="t('settings.pinResultTabOnClick')" />
                 </div>
                 <div data-settings-search-id="multi-statement-default-view" :class="['settings-item flex items-center justify-between gap-4 rounded-md border bg-muted/20 px-3 py-2', settingsSearchTargetClass('multi-statement-default-view')]">
                   <div class="min-w-0 space-y-1">

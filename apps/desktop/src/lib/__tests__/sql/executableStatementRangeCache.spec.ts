@@ -188,6 +188,16 @@ describe("executableStatementRangeCacheForDoc", () => {
     expect(executableStatementRangeAtCursor(cache, delimiterCursor + 1)?.sql).toBe("SELECT *\nFROM users");
   });
 
+  it("keeps a standalone semicolon after a disabled predicate attached to the current statement", () => {
+    const sql = "SELECT *\nFROM users\n--AND id = 1\n;\n\nSELECT * FROM audit;";
+    const doc = Text.of(sql.split("\n"));
+    const cache = executableStatementRangeCacheForDoc(null, doc, "oracle");
+    const delimiterCursor = sql.indexOf(";");
+
+    expect(executableStatementRangeAtCursor(cache, delimiterCursor)?.sql).toBe("SELECT *\nFROM users");
+    expect(executableStatementRangeAtCursor(cache, delimiterCursor + 1)?.sql).toBe("SELECT *\nFROM users");
+  });
+
   it("resolves a trailing-whitespace cursor on a multi-line statement tail to that statement", () => {
     const sql = "WITH x AS (SELECT 1)\nSELECT 2   \nSELECT 3;";
     const doc = Text.of(sql.split("\n"));

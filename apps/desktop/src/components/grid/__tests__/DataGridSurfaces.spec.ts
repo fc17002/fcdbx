@@ -759,10 +759,10 @@ describe("DataGridColumnHeader", () => {
     const emptyType = findOne(empty.root, (node) => node.props["data-grid-header-type-line"] === "");
     const emptyComment = findOne(empty.root, (node) => node.props["data-grid-header-comment-line"] === "");
 
-    expect(String(emptyType.props.class)).toContain("h-3");
+    expect(String(emptyType.props.class)).toContain("data-grid-header-metadata-line");
     expect(String(emptyType.props.class)).toContain("invisible");
     expect(emptyType.props.title).toBeUndefined();
-    expect(String(emptyComment.props.class)).toContain("h-3");
+    expect(String(emptyComment.props.class)).toContain("data-grid-header-metadata-line");
     expect(String(emptyComment.props.class)).toContain("invisible");
     expect(emptyComment.props.title).toBeUndefined();
 
@@ -783,8 +783,10 @@ describe("DataGridColumnHeader", () => {
     const populatedComment = findOne(populated.root, (node) => node.props["data-grid-header-comment-line"] === "");
 
     expect(String(populatedType.props.class)).not.toContain("invisible");
+    expect(String(populatedType.props.class)).toContain("data-grid-header-metadata-line");
     expect(populatedType.props.title).toBe("varchar");
     expect(String(populatedComment.props.class)).not.toContain("invisible");
+    expect(String(populatedComment.props.class)).toContain("data-grid-header-metadata-line");
     expect(populatedComment.props.title).toBe("Current status");
   });
 

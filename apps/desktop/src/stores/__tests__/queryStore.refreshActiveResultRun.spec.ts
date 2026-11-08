@@ -40,7 +40,7 @@ vi.mock("@/stores/connectionStore", () => ({
 
 vi.mock("@/stores/settingsStore", () => ({
   useSettingsStore: () => ({
-    editorSettings: { autoCalculateTotalRows: false, pageSize: 100, continueOnErrorOnBatch: false, defaultAutoKeepResults: false },
+    editorSettings: { autoCalculateTotalRows: false, pageSize: 100, continueOnErrorOnBatch: false },
   }),
 }));
 
@@ -134,16 +134,15 @@ describe("queryStore refreshActiveResultRun", () => {
     });
   });
 
-  it("updates the active result run in place on refresh while auto-keep is enabled", async () => {
+  it("updates the active retained result run in place on refresh", async () => {
     mocks.executeMulti
       .mockResolvedValueOnce([resultOf([[1]])])
       .mockResolvedValueOnce([resultOf([[2]])])
       .mockResolvedValueOnce([resultOf([[3]])]);
     const { store, tabId } = await createStore();
-    expect(store.toggleResultAutoSave(tabId)).toBe(true);
-
-    // Two explicit executions keep two result runs (auto-keep semantics).
+    // Pinning the first result makes the second execution use a separate run.
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     await store.executeTabSql(tabId, "SELECT value FROM t");
     let tab = store.tabs.find((item) => item.id === tabId)!;
     expect(tab.resultRuns).toHaveLength(2);
@@ -166,22 +165,22 @@ describe("queryStore refreshActiveResultRun", () => {
     expect(tab.resultRuns?.find((run) => run.id === activeRunId)?.result?.rows).toEqual([[3]]);
   });
 
-  it("still captures a new run for explicit executions without the refresh flag", async () => {
+  it("captures a new run when every preceding result is pinned", async () => {
     mocks.executeMulti
       .mockResolvedValueOnce([resultOf([[1]])])
       .mockResolvedValueOnce([resultOf([[2]])])
       .mockResolvedValueOnce([resultOf([[3]])]);
     const { store, tabId } = await createStore();
-    store.toggleResultAutoSave(tabId);
-
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     await store.executeTabSql(tabId, "SELECT value FROM t");
 
     expect(store.tabs.find((item) => item.id === tabId)!.resultRuns).toHaveLength(3);
   });
 
-  it("keeps the single displayed result on refresh when auto-keep is off", async () => {
+  it("keeps the single displayed result on refresh when no result is retained", async () => {
     mocks.executeMulti.mockResolvedValueOnce([resultOf([[1]])]).mockResolvedValueOnce([resultOf([[2]])]);
     const { store, tabId } = await createStore();
 
@@ -201,11 +200,10 @@ describe("queryStore refreshActiveResultRun", () => {
   it("refreshes a pinned active run in place without losing its pin", async () => {
     mocks.executeMulti.mockResolvedValueOnce([resultOf([[1]])]).mockResolvedValueOnce([resultOf([[2]])]);
     const { store, tabId } = await createStore();
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     let tab = store.tabs.find((item) => item.id === tabId)!;
     const runId = tab.activeResultRunId!;
-    expect(store.toggleResultRunPinned(tabId, runId)).toBe(true);
 
     await store.executeTabSql(tabId, "SELECT value FROM t", {
       resultBaseSql: "SELECT value FROM t",
@@ -223,8 +221,8 @@ describe("queryStore refreshActiveResultRun", () => {
   it("shows the in-place refresh on the active run instead of clearing the grid", async () => {
     mocks.executeMulti.mockResolvedValueOnce([resultOf([[1]])]).mockResolvedValueOnce([resultOf([[2]])]);
     const { store, tabId } = await createStore();
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     await store.executeTabSql(tabId, "SELECT value FROM t");
     const activeRunId = store.tabs.find((item) => item.id === tabId)!.activeResultRunId!;
 
@@ -256,8 +254,8 @@ describe("queryStore refreshActiveResultRun", () => {
   it("does not overwrite a run the user switched to while a refresh executes", async () => {
     mocks.executeMulti.mockResolvedValueOnce([resultOf([[1]])]).mockResolvedValueOnce([resultOf([[2]])]);
     const { store, tabId } = await createStore();
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     await store.executeTabSql(tabId, "SELECT value FROM t");
     const tab0 = store.tabs.find((item) => item.id === tabId)!;
     const firstRunId = tab0.resultRuns![0]!.id;
@@ -293,8 +291,8 @@ describe("queryStore refreshActiveResultRun", () => {
   it("keeps the retained run dataset when an in-place refresh fails", async () => {
     mocks.executeMulti.mockResolvedValueOnce([resultOf([[1]])]);
     const { store, tabId } = await createStore();
-    store.toggleResultAutoSave(tabId);
     await store.executeTabSql(tabId, "SELECT value FROM t");
+    expect(store.toggleActiveResultRunPinned(tabId)).toBe(true);
     const runId = store.tabs.find((item) => item.id === tabId)!.activeResultRunId!;
 
     const pending = deferred<ReturnType<typeof resultOf>[]>();

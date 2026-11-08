@@ -127,7 +127,7 @@ describe("query Store LOB session release through public close and disconnect", 
     expect(combined.large_value_context).toEqual(context);
   });
 
-  it.each([false, true, "toggled"] as const)("releases discarded refs but retains captured results (capture=%s)", async (capture) => {
+  it.each(["unpinned", "pinned", "toggled"] as const)("releases discarded refs but retains pinned results (state=%s)", async (state) => {
     const { useQueryStore } = await import("@/stores/queryStore");
     const { useConnectionStore } = await import("@/stores/connectionStore");
     const { useSettingsStore } = await import("@/stores/settingsStore");
@@ -141,18 +141,20 @@ describe("query Store LOB session release through public close and disconnect", 
     api.executeMulti.mockResolvedValueOnce([{ ...result("old"), large_value_context: context, large_value_refs: ["old-ref"] }]).mockResolvedValueOnce([result("new")]);
     await store.executeTabSql(id, "SELECT PAYLOAD FROM LOB_FIXTURE");
     const tab = store.tabs.find((entry) => entry.id === id)!;
-    if (capture === "toggled") {
-      expect(store.toggleResultAutoSave(id)).toBe(true);
-      expect(store.toggleResultAutoSave(id)).toBe(false);
+    if (state === "pinned") {
+      expect(store.toggleActiveResultRunPinned(id)).toBe(true);
+    } else if (state === "toggled") {
+      expect(store.toggleActiveResultRunPinned(id)).toBe(true);
+      expect(store.toggleActiveResultRunPinned(id)).toBe(false);
       expect(tab.activeResultRunId).toBeTruthy();
-    } else tab.resultAutoSave = capture;
+    }
     await store.executeTabSql(id, "SELECT PAYLOAD FROM LOB_FIXTURE");
-    if (capture === true) expect(api.releaseLargeValue).not.toHaveBeenCalled();
+    if (state === "pinned") expect(api.releaseLargeValue).not.toHaveBeenCalled();
     else await vi.waitFor(() => expect(api.releaseLargeValue).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "ob-refresh", database: "SYS", valueRef: "old-ref" })));
     await store.flushPendingPersist();
   });
 
-  it.each(["failed-append", "shared-result", "history"] as const)("retains old locators still used after an autosave toggle (%s)", async (scenario) => {
+  it.each(["failed-append", "shared-result", "history"] as const)("retains old locators still used after a pin toggle (%s)", async (scenario) => {
     const { useQueryStore } = await import("@/stores/queryStore");
     const { useConnectionStore } = await import("@/stores/connectionStore");
     const { useSettingsStore } = await import("@/stores/settingsStore");
@@ -165,8 +167,8 @@ describe("query Store LOB session release through public close and disconnect", 
     const old = { ...result("old"), large_value_context: { connectionId: "ob-retain", database: "SYS", clientSessionId: "old-client" }, large_value_refs: ["old-ref"] };
     api.executeMulti.mockResolvedValueOnce([old]);
     await store.executeTabSql(id, "SELECT PAYLOAD FROM LOB_FIXTURE");
-    store.toggleResultAutoSave(id);
-    store.toggleResultAutoSave(id);
+    store.toggleActiveResultRunPinned(id);
+    store.toggleActiveResultRunPinned(id);
     const tab = store.tabs.find((entry) => entry.id === id)!;
     if (scenario === "history") tab.resultRuns!.push({ ...tab.resultRuns![0], id: "other-retained-run" });
     if (scenario === "failed-append") api.executeMulti.mockRejectedValueOnce(new Error("query failed"));

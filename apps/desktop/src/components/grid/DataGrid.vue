@@ -15812,12 +15812,12 @@ useUpdateBlocker(() => (hasPendingChanges.value || hasPendingDataEditorDraft.val
                             <span data-grid-transpose-field-name class="min-w-0 flex-1 truncate font-medium leading-4">{{ item.column }}</span>
                           </span>
                           <template v-if="showTransposeFieldMetadata && showColumnTypesInHeader && item.type">
-                            <span data-grid-transpose-type-line class="h-3 min-w-0 truncate text-[10px] font-normal leading-3 select-none" :class="typeColorClass(item.type)" :title="item.type">
+                            <span data-grid-transpose-type-line class="data-grid-transpose-metadata-line min-w-0 truncate font-normal select-none" :class="typeColorClass(item.type)" :title="item.type">
                               {{ item.type }}
                             </span>
                           </template>
                           <template v-if="showTransposeFieldMetadata && showTransposeColumnComments && item.comment">
-                            <span data-grid-transpose-comment-line class="h-3 min-w-0 truncate text-[10px] font-normal leading-3 text-muted-foreground select-none" :title="item.comment">
+                            <span data-grid-transpose-comment-line class="data-grid-transpose-metadata-line min-w-0 truncate font-normal text-muted-foreground select-none" :title="item.comment">
                               {{ item.comment }}
                             </span>
                           </template>
@@ -18035,6 +18035,12 @@ useUpdateBlocker(() => (hasPendingChanges.value || hasPendingDataEditorDraft.val
 .data-grid-transpose-row {
   font-family: var(--dbx-data-grid-font-family);
   font-size: var(--dbx-table-font-size, 13px);
+}
+
+.data-grid-transpose-metadata-line {
+  min-height: max(12px, calc(var(--dbx-table-font-size, 13px) + 1px));
+  font-size: clamp(10px, calc(var(--dbx-table-font-size, 13px) - 1px), 15px);
+  line-height: max(12px, calc(var(--dbx-table-font-size, 13px) + 1px));
 }
 
 .data-grid-topbar-scroll {
