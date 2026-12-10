@@ -79,3 +79,34 @@ jobs:
           name: dbx-portable-windows-x64
           path: DBX_*_x64-portable.zip
           retention-days: 14
+
+      - name: Notify WeCom
+        # Runs on success and failure alike; a notification problem must never
+        # mask the build result.
+        if: always()
+        shell: pwsh
+        continue-on-error: true
+        env:
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WECOM_WEBHOOK)) {
+            Write-Host "WECOM_WEBHOOK is not configured; skipping notification."
+            exit 0
+          }
+          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          $headline = if ("${{ job.status }}" -eq "success") { "✅ DBX 便携版构建成功" } else { "❌ DBX 便携版构建失败" }
+          $lines = @(
+            $headline,
+            "> 分支：${{ github.ref_name }}",
+            "> 提交：${{ github.sha }}",
+            "> 产物：dbx-portable-windows-x64 (Actions → Artifacts)",
+            "> [查看运行详情]($runUrl)"
+          )
+          $payload = @{
+            msgtype  = "markdown"
+            markdown = @{ content = ($lines -join "`n") }
+          } | ConvertTo-Json -Depth 5
+          Invoke-RestMethod -Uri $env:WECOM_WEBHOOK -Method Post `
+            -ContentType "application/json; charset=utf-8" `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) | Out-Null
+          Write-Host "WeCom notification sent."
