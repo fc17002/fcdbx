@@ -53,10 +53,12 @@ import SqlExecutionTargetPicker from "./SqlExecutionTargetPicker.vue";
 import DelimitedListDialog from "./DelimitedListDialog.vue";
 import TableStructurePeekDialog from "./TableStructurePeekDialog.vue";
 import type { TableStructurePeekInsertKind } from "./TableStructurePeekDialog.vue";
-import type { ColumnInfo } from "@/types/database";
+import TablePropertiesDialog from "./TablePropertiesDialog.vue";
+import type { ColumnInfo, ConstraintInfo, ForeignKeyInfo, IndexInfo, ObjectStatistics } from "@/types/database";
 import { createColumnReferencePayload, tableReferenceInsertText } from "@/lib/editor/queryEditorTableDrop";
 import { clearRememberedFocusedQueryEditorView, focusedQueryEditorView, queryEditorInsertContext, registerQueryEditorInsertContext, rememberFocusedQueryEditorView, unregisterQueryEditorInsertContext } from "@/lib/editor/focusedQueryEditorView";
 import { loadObjectMetadataFacet } from "@/lib/metadata/objectMetadataCache";
+import { findTableStatistics } from "@/lib/dataGrid/tableInfoOverview";
 import { structurePeekPanelId } from "@/lib/editor/structurePeekPanel";
 import { createQueryEditorNativeSelectionGuard, parkEditorNativeSelection, type EditorNativeSelectionPark } from "@/lib/editor/queryEditorNativeSelection";
 import CodeSnapshotDialog from "@/components/codeSnapshot/CodeSnapshotDialog.vue";
@@ -439,6 +441,89 @@ async function openTableStructurePeek(target: SqlObjectNavigationTarget) {
   };
   structurePeekPanels.value = [...structurePeekPanels.value, panel];
   await loadStructurePeekColumns(id, requestId, panel.target, database, schema);
+}
+
+interface TablePropertiesPanelState {
+  target: SqlObjectNavigationTarget;
+  database: string;
+  schema: string;
+  columns: ColumnInfo[];
+  statistics: ObjectStatistics | null;
+  comment: string | null;
+  owner: string | null;
+  indexes: IndexInfo[];
+  foreignKeys: ForeignKeyInfo[];
+  constraints: ConstraintInfo[];
+  loading: boolean;
+  error: string;
+  requestId: number;
+}
+
+const tablePropertiesPanel = ref<TablePropertiesPanelState | null>(null);
+let tablePropertiesRequestSeq = 0;
+
+function closeTableProperties() {
+  tablePropertiesPanel.value = null;
+}
+
+async function loadTableProperties(panel: TablePropertiesPanelState, requestId: number) {
+  if (!props.connectionId) return;
+  const request = {
+    connectionId: props.connectionId,
+    queryTimeoutSecs: connectionStore.getConfig(props.connectionId)?.query_timeout_secs,
+    database: panel.database,
+    schema: panel.schema,
+    tableName: panel.target.name,
+    catalog: props.catalog,
+    objectType: sqlObjectNavigationSourceKind(panel.target),
+  };
+  const loadFacet = <T>(facet: Parameters<typeof loadObjectMetadataFacet>[1], loader: () => Promise<T>) => loadObjectMetadataFacet(request, facet, loader).then((result) => result.value);
+  const statisticsSchema = panel.schema || panel.database;
+  const [columnsResult, statisticsResult, commentResult, ownerResult, indexesResult, foreignKeysResult, constraintsResult] = await Promise.allSettled([
+    loadFacet("columns", () => api.getColumns(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog, props.clientSessionId)),
+    api.listObjectStatistics(props.connectionId, panel.database, statisticsSchema),
+    loadFacet("comment", () => api.getTableComment(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+    loadFacet("owner", () => api.getTableOwner(props.connectionId!, panel.database, panel.schema, panel.target.name)),
+    loadFacet("indexes", () => api.listIndexes(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+    loadFacet("foreign-keys", () => api.listForeignKeys(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+    loadFacet("constraints", () => api.listConstraints(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+  ]);
+  const current = tablePropertiesPanel.value;
+  if (!current || current.requestId !== requestId) return;
+
+  current.columns = columnsResult.status === "fulfilled" ? columnsResult.value : [];
+  current.statistics = statisticsResult.status === "fulfilled" ? (findTableStatistics(statisticsResult.value, panel.target.name, panel.schema) ?? null) : null;
+  current.comment = commentResult.status === "fulfilled" ? commentResult.value : null;
+  current.owner = ownerResult.status === "fulfilled" ? ownerResult.value : null;
+  current.indexes = indexesResult.status === "fulfilled" ? indexesResult.value : [];
+  current.foreignKeys = foreignKeysResult.status === "fulfilled" ? foreignKeysResult.value : [];
+  current.constraints = constraintsResult.status === "fulfilled" ? constraintsResult.value : [];
+  current.error = columnsResult.status === "rejected" ? (columnsResult.reason instanceof Error ? columnsResult.reason.message : String(columnsResult.reason)) : "";
+  current.loading = false;
+}
+
+async function openTableProperties(target: SqlObjectNavigationTarget) {
+  if (!props.connectionId) return;
+  const database = target.database || props.database || "";
+  const schema = target.schema ?? props.schema ?? "";
+  const requestId = ++tablePropertiesRequestSeq;
+  const panel: TablePropertiesPanelState = {
+    target: { ...target, database, schema: schema || target.schema },
+    database,
+    schema,
+    columns: [],
+    statistics: null,
+    comment: null,
+    owner: null,
+    indexes: [],
+    foreignKeys: [],
+    constraints: [],
+    loading: true,
+    error: "",
+    requestId,
+  };
+  tablePropertiesPanel.value = panel;
+  await loadTableProperties(panel, requestId);
 }
 
 function syncQueryEditorInsertContext(currentView: EditorViewType | null = view.value) {
@@ -1197,6 +1282,10 @@ function emitContextObjectAction(action: QueryContextObjectAction) {
     case "viewTableData":
       emit("viewTableData", route.payload[0]);
       break;
+    case "viewTableProperties":
+      void openTableProperties(route.payload[0]);
+      focusEditor();
+      return;
     case "peekTableStructure":
       void openTableStructurePeek(route.payload[0]);
       focusEditor();
@@ -3262,6 +3351,23 @@ defineExpose({
       @close="closeStructurePeekPanel(panel.id)"
       @activate="bringStructurePeekToFront(panel.id)"
       @insert-value="(value, kind) => insertStructurePeekValue(panel, value, kind)"
+    />
+    <TablePropertiesDialog
+      v-if="tablePropertiesPanel"
+      :open="true"
+      :table-name="tablePropertiesPanel.target.name"
+      :database="tablePropertiesPanel.database"
+      :schema="tablePropertiesPanel.schema"
+      :comment="tablePropertiesPanel.comment"
+      :owner="tablePropertiesPanel.owner"
+      :statistics="tablePropertiesPanel.statistics"
+      :columns="tablePropertiesPanel.columns"
+      :indexes="tablePropertiesPanel.indexes"
+      :foreign-keys="tablePropertiesPanel.foreignKeys"
+      :constraints="tablePropertiesPanel.constraints"
+      :loading="tablePropertiesPanel.loading"
+      :error="tablePropertiesPanel.error"
+      @update:open="closeTableProperties"
     />
     <CodeSnapshotDialog v-model:open="codeSnapshotOpen" :source="codeSnapshotSource" />
     <QueryEditorIntentionPopup :state="intentionPopup" @close="closeIntentionPopup" @confirm="executeIntentionAction" @select="intentionPopup && (intentionPopup.selectedIndex = $event)" />

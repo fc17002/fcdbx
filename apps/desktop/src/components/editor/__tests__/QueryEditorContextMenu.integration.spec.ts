@@ -194,6 +194,15 @@ describe("QueryEditor extracted context menu", () => {
     expect(actions.emitContextObjectAction).toHaveBeenCalledExactlyOnceWith("peek-table-structure");
   });
 
+  it("offers table properties next to the quick structure preview", async () => {
+    const { state, actions, open } = mountMenu();
+    state.contextObjectTarget = { name: "users", database: "demo", schema: "public", type: "table" };
+    await open();
+    expect(button("contextMenu.viewTableProperties").disabled).toBe(false);
+    button("contextMenu.viewTableProperties").click();
+    expect(actions.emitContextObjectAction).toHaveBeenCalledExactlyOnceWith("view-table-properties");
+  });
+
   it("reads freshly synchronized state before Vue flushes child props", async () => {
     const { state, open } = mountMenu();
     await open();

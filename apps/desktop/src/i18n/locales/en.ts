@@ -5142,6 +5142,7 @@ export default {
     openDatabaseBrowser: "Browse Databases",
     viewData: "View Data",
     openInNewDataTab: "View in New Tab",
+    viewTableProperties: "View Table Properties",
     peekStructure: "View Structure",
     editStructure: "Edit Structure",
     editColumn: "Edit Column",

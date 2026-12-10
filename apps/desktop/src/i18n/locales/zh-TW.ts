@@ -4667,6 +4667,7 @@ export default withEnglishFallback({
     openDatabaseBrowser: "檢視資源物件",
     viewData: "檢視資料",
     openInNewDataTab: "新分頁檢視",
+    viewTableProperties: "檢視資料表屬性",
     peekStructure: "檢視資料表結構",
     editStructure: "編輯資料表結構",
     editColumn: "編輯欄位",

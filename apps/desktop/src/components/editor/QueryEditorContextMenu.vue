@@ -19,6 +19,7 @@ import {
   FoldVertical,
   GitBranch,
   Highlighter,
+  Info,
   MessageSquareText,
   Minimize2,
   Pencil,
@@ -111,6 +112,14 @@ function contextObjectMenuItem(action: QueryContextObjectAction, target: SqlObje
         action: () => props.actions.emitContextObjectAction(action),
         disabled,
         icon: Table2,
+      };
+    case "view-table-properties":
+      return {
+        sidebarActionId: `editor.object.${action}`,
+        label: t("contextMenu.viewTableProperties"),
+        action: () => props.actions.emitContextObjectAction(action),
+        disabled,
+        icon: Info,
       };
     case "peek-table-structure":
       return {

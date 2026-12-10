@@ -5068,6 +5068,7 @@ export default withEnglishFallback({
     openDatabaseBrowser: "查看资源对象",
     viewData: "查看数据",
     openInNewDataTab: "新标签页查看",
+    viewTableProperties: "查看表属性",
     peekStructure: "查看表结构",
     editStructure: "编辑表结构",
     editColumn: "编辑字段",
