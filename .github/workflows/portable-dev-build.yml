@@ -1,0 +1,81 @@
+name: Portable dev build
+
+# Manual-only helper for verifying local changes without a local Rust/MSVC
+# toolchain: builds the desktop binary on a GitHub runner and uploads the same
+# portable layout the release pipeline ships (DBX.exe + portable.dbx marker),
+# minus installer bundling and code signing.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-portable:
+    runs-on: windows-2022
+    timeout-minutes: 240
+    env:
+      CARGO_INCREMENTAL: "0"
+      # Same 8 MiB main-thread stack reserve the release build uses.
+      RUSTFLAGS: -C link-arg=/STACK:8388608
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.97.1
+
+      - name: Cache Rust artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          key: portable-dev-windows-x64
+
+      - name: Build desktop binary
+        shell: pwsh
+        run: |
+          # The dev build is not a release: skip the updater signature that
+          # createUpdaterArtifacts would otherwise require.
+          '{"bundle":{"createUpdaterArtifacts":false}}' |
+            Set-Content -Path tauri.ci-nosign.conf.json -Encoding utf8NoBOM
+          pnpm tauri build --no-bundle --config tauri.ci-nosign.conf.json
+
+      - name: Assemble portable folder
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem -Path target -Recurse -Filter dbx.exe -File |
+            Where-Object { $_.FullName -match '\\release\\' } |
+            Select-Object -First 1
+          if (!$exe) { throw "dbx.exe was not produced under target/" }
+          Write-Host "Using $($exe.FullName)"
+
+          $dir = "portable/DBX_${version}_x64"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item $exe.FullName (Join-Path $dir "DBX.exe") -Force
+          Copy-Item LICENSE (Join-Path $dir "LICENSE") -Force
+          Copy-Item README.md (Join-Path $dir "README.md") -Force
+          # Presence of this empty marker switches the app to portable data storage.
+          Set-Content -Path (Join-Path $dir "portable.dbx") -Value "" -NoNewline
+
+          $zipName = "DBX_${version}_x64-portable.zip"
+          Compress-Archive -Path (Join-Path $dir "*") -DestinationPath $zipName -Force
+          Write-Host "Created $zipName ($([math]::Round((Get-Item $zipName).Length / 1MB, 1)) MB)"
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbx-portable-windows-x64
+          path: DBX_*_x64-portable.zip
+          retention-days: 14
