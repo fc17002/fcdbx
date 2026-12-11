@@ -20,26 +20,51 @@ jobs:
           WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WECOM_WEBHOOK)) {
-            Write-Error "WECOM_WEBHOOK is empty. Add it under Settings -> Secrets and variables -> Actions -> Repository secrets."
+            Write-Host "::error::WECOM_WEBHOOK is empty. The workflow cannot see the secret."
+            Write-Host "Checklist:"
+            Write-Host "  1. Settings -> Secrets and variables -> Actions -> Repository secrets (not Environment secrets)"
+            Write-Host "  2. Name must be exactly WECOM_WEBHOOK with no trailing space"
+            Write-Host "  3. The secret must live in the same repository that runs this workflow"
             exit 1
           }
-          Write-Host "Webhook host: $(([uri]$env:WECOM_WEBHOOK).Host)"
+
+          $uri = [uri]$env:WECOM_WEBHOOK
+          Write-Host "Webhook host : $($uri.Host)"
+          Write-Host "Webhook path : $($uri.AbsolutePath)"
+          Write-Host "Has key param: $([bool]($uri.Query -match 'key='))"
+          if ($uri.Host -ne "qyapi.weixin.qq.com") {
+            Write-Host "::warning::Unexpected host. A 企业微信群机器人 webhook should be on qyapi.weixin.qq.com."
+          }
+
           $lines = @(
             "🔔 DBX 通知测试",
             "> 仓库：${{ github.repository }}",
             "> 分支：${{ github.ref_name }}",
             "> 触发人：${{ github.actor }}",
-            "> 如果你看到这条，说明 webhook 配置正确。"
+            "> 看到这条说明 webhook 配置正确。"
           )
           $payload = @{
             msgtype  = "markdown"
             markdown = @{ content = ($lines -join "`n") }
           } | ConvertTo-Json -Depth 5
-          $response = Invoke-RestMethod -Uri $env:WECOM_WEBHOOK -Method Post `
-            -ContentType "application/json; charset=utf-8" `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
-          Write-Host "Response: $($response | ConvertTo-Json -Compress)"
-          if ($response.errcode -ne 0) {
-            Write-Error "WeCom rejected the message: errcode=$($response.errcode) errmsg=$($response.errmsg)"
+
+          try {
+            $response = Invoke-RestMethod -Uri $env:WECOM_WEBHOOK -Method Post `
+              -ContentType "application/json; charset=utf-8" `
+              -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) -TimeoutSec 20
+          } catch {
+            Write-Host "::error::Request failed: $($_.Exception.Message)"
             exit 1
           }
+
+          Write-Host "Response: $($response | ConvertTo-Json -Compress)"
+          if ($response.errcode -ne 0) {
+            Write-Host "::error::WeCom rejected the message: errcode=$($response.errcode) errmsg=$($response.errmsg)"
+            switch ($response.errcode) {
+              93000 { Write-Host "93000 = webhook key is invalid or the bot was deleted. Re-copy the URL from 群机器人设置." }
+              45009 { Write-Host "45009 = rate limited (max 20 messages/minute). Wait a minute and retry." }
+              default { Write-Host "See https://developer.work.weixin.qq.com/document/path/91770 for the error code list." }
+            }
+            exit 1
+          }
+          Write-Host "Test message delivered."

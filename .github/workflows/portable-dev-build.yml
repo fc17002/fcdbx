@@ -81,32 +81,65 @@ jobs:
           retention-days: 14
 
       - name: Notify WeCom
-        # Runs on success and failure alike; a notification problem must never
-        # mask the build result.
+        # Runs on success, failure and cancellation; a notification problem must
+        # never mask the build result.
         if: always()
         shell: pwsh
         continue-on-error: true
         env:
           WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+          JOB_STATUS: ${{ job.status }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WECOM_WEBHOOK)) {
-            Write-Host "WECOM_WEBHOOK is not configured; skipping notification."
+            Write-Host "::warning::WECOM_WEBHOOK is not set; skipping notification."
             exit 0
           }
-          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          $headline = if ("${{ job.status }}" -eq "success") { "✅ DBX 便携版构建成功" } else { "❌ DBX 便携版构建失败" }
+
+          $ok = $env:JOB_STATUS -eq "success"
+          $headline = if ($ok) { "✅ DBX 便携版构建成功" } else { "❌ DBX 便携版构建失败" }
           $lines = @(
             $headline,
-            "> 分支：${{ github.ref_name }}",
-            "> 提交：${{ github.sha }}",
-            "> 产物：dbx-portable-windows-x64 (Actions → Artifacts)",
-            "> [查看运行详情]($runUrl)"
+            "> 仓库：$($env:REPO)",
+            "> 分支：$($env:REF_NAME)",
+            "> 提交：$($env:HEAD_SHA.Substring(0, 7))",
+            $(if ($ok) { "> 产物：[下载页面]($($env:RUN_URL)) → Artifacts → dbx-portable-windows-x64" } else { "> 失败原因请点开日志查看" }),
+            "> [查看运行详情]($($env:RUN_URL))"
           )
           $payload = @{
             msgtype  = "markdown"
             markdown = @{ content = ($lines -join "`n") }
           } | ConvertTo-Json -Depth 5
-          Invoke-RestMethod -Uri $env:WECOM_WEBHOOK -Method Post `
-            -ContentType "application/json; charset=utf-8" `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) | Out-Null
-          Write-Host "WeCom notification sent."
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+
+          # WeCom caps bot posts at 20/minute; retry transient failures but do
+          # not retry a rejected payload.
+          $attempt = 0
+          while ($true) {
+            $attempt++
+            try {
+              $response = Invoke-RestMethod -Uri $env:WECOM_WEBHOOK -Method Post `
+                -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 20
+              $code = $response.errcode
+              if ($code -eq 0) {
+                Write-Host "WeCom notification sent (attempt $attempt)."
+                exit 0
+              }
+              if ($code -eq 45009) {
+                Write-Host "::warning::WeCom rate limit (45009) on attempt $attempt."
+              } else {
+                Write-Host "::error::WeCom rejected the message: errcode=$code errmsg=$($response.errmsg). Check that WECOM_WEBHOOK is the full 群机器人 webhook URL."
+                exit 0
+              }
+            } catch {
+              Write-Host "::warning::WeCom request failed on attempt $attempt`: $($_.Exception.Message)"
+            }
+            if ($attempt -ge 3) {
+              Write-Host "::warning::Giving up on the WeCom notification after $attempt attempts."
+              exit 0
+            }
+            Start-Sleep -Seconds (5 * $attempt)
+          }
