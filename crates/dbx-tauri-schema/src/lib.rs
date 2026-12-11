@@ -27,6 +27,7 @@ define_registry![
     get_mysql_table_auto_increment,
     list_objects,
     list_object_statistics,
+    get_table_statistics,
     list_completion_objects,
     completion_assistant_search,
     get_object_source,
@@ -104,8 +105,9 @@ mod tests {
 
     #[test]
     fn handles_only_schema_commands_including_native_jobs() {
-        assert_eq!(COMMANDS.len(), 68);
+        assert_eq!(COMMANDS.len(), 69);
         assert!(handles("list_databases"));
+        assert!(handles("get_table_statistics"));
         assert!(handles("load_schema_diff_routines"));
         assert!(handles("prepare_oracle_routine_save"));
         assert!(handles("prepare_oracle_routine_plan"));

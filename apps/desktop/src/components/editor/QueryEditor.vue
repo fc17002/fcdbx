@@ -58,7 +58,6 @@ import type { ColumnInfo, ConstraintInfo, ForeignKeyInfo, IndexInfo, ObjectStati
 import { createColumnReferencePayload, tableReferenceInsertText } from "@/lib/editor/queryEditorTableDrop";
 import { clearRememberedFocusedQueryEditorView, focusedQueryEditorView, queryEditorInsertContext, registerQueryEditorInsertContext, rememberFocusedQueryEditorView, unregisterQueryEditorInsertContext } from "@/lib/editor/focusedQueryEditorView";
 import { loadObjectMetadataFacet } from "@/lib/metadata/objectMetadataCache";
-import { findTableStatistics } from "@/lib/dataGrid/tableInfoOverview";
 import { structurePeekPanelId } from "@/lib/editor/structurePeekPanel";
 import { createQueryEditorNativeSelectionGuard, parkEditorNativeSelection, type EditorNativeSelectionPark } from "@/lib/editor/queryEditorNativeSelection";
 import CodeSnapshotDialog from "@/components/codeSnapshot/CodeSnapshotDialog.vue";
@@ -480,7 +479,6 @@ async function loadTableProperties(panel: TablePropertiesPanelState, requestId: 
     objectType: sqlObjectNavigationSourceKind(panel.target),
   };
   const loadFacet = <T>(facet: Parameters<typeof loadObjectMetadataFacet>[1], loader: () => Promise<T>) => loadObjectMetadataFacet(request, facet, loader).then((result) => result.value);
-  const statisticsSchema = panel.schema || panel.database;
 
   // The dialog only needs these three to be useful, and all of them are indexed
   // dictionary lookups scoped to one table. Resolve them first so the panel is
@@ -502,8 +500,10 @@ async function loadTableProperties(panel: TablePropertiesPanelState, requestId: 
   current.loading = false;
 
   // Secondary facets fill in afterwards; the tab counts update on their own.
+  // Statistics now ask for this table only: the schema-wide list aggregated
+  // every segment in the schema just to size one table.
   const [statisticsResult, indexesResult, foreignKeysResult, constraintsResult] = await Promise.allSettled([
-    api.listObjectStatistics(props.connectionId, panel.database, statisticsSchema),
+    api.getTableStatistics(props.connectionId, panel.database, panel.schema, panel.target.name),
     loadFacet("indexes", () => api.listIndexes(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
     loadFacet("foreign-keys", () => api.listForeignKeys(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
     loadFacet("constraints", () => api.listConstraints(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
@@ -511,7 +511,7 @@ async function loadTableProperties(panel: TablePropertiesPanelState, requestId: 
   const latest = tablePropertiesPanel.value;
   if (!latest || latest.requestId !== requestId) return;
 
-  latest.statistics = statisticsResult.status === "fulfilled" ? (findTableStatistics(statisticsResult.value, panel.target.name, panel.schema) ?? null) : null;
+  latest.statistics = statisticsResult.status === "fulfilled" ? (statisticsResult.value ?? null) : null;
   latest.indexes = indexesResult.status === "fulfilled" ? indexesResult.value : [];
   latest.foreignKeys = foreignKeysResult.status === "fulfilled" ? foreignKeysResult.value : [];
   latest.constraints = constraintsResult.status === "fulfilled" ? constraintsResult.value : [];

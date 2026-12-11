@@ -1364,6 +1364,10 @@ export async function listObjectStatistics(connectionId: string, database: strin
   return get(`/api/schema/object-statistics?${qs({ connection_id: connectionId, database, schema })}`);
 }
 
+export async function getTableStatistics(connectionId: string, database: string, schema: string, table: string): Promise<ObjectStatistics | null> {
+  return get(`/api/schema/table-statistics?${qs({ connection_id: connectionId, database, schema, table })}`);
+}
+
 export async function listCompletionObjects(connectionId: string, database: string, schema: string): Promise<ObjectInfo[]> {
   return get(`/api/schema/completion-objects?${qs({ connection_id: connectionId, database, schema })}`);
 }

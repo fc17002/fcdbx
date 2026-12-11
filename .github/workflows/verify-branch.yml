@@ -39,3 +39,33 @@ jobs:
 
       - name: Test the data grid actions
         run: pnpm exec vitest run apps/desktop/src/composables/__tests__/useDataGridActions.spec.ts
+
+  rust:
+    # Type-check the crates this branch touches so a Rust error surfaces in
+    # minutes instead of after a full Tauri build. Windows matches the shipping
+    # target, so platform-gated code is actually compiled.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+      # Metadata/completion futures nest deeply; the documented test setup gives
+      # the runtime a roomier stack.
+      RUST_MIN_STACK: 33554432
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.97.1
+
+      - name: Cache Rust artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          key: verify-rust
+
+      - name: cargo check
+        run: |
+          cargo check --locked -p dbx-core -p dbx-drivers -p dbx-sql -p dbx-tauri-schema -p dbx-web
+
+      - name: cargo test the schema SQL builders
+        run: |
+          cargo test --locked -p dbx-core schema::tests::oracle_table_statistics -- --nocapture

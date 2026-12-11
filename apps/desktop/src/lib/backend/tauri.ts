@@ -1988,6 +1988,10 @@ export async function listObjectStatistics(connectionId: string, database: strin
   return invoke("list_object_statistics", { connectionId, database, schema });
 }
 
+export async function getTableStatistics(connectionId: string, database: string, schema: string, table: string): Promise<ObjectStatistics | null> {
+  return invoke("get_table_statistics", { connectionId, database, schema, table });
+}
+
 export async function listCompletionObjects(connectionId: string, database: string, schema: string): Promise<ObjectInfo[]> {
   return invoke("list_completion_objects", { connectionId, database, schema });
 }

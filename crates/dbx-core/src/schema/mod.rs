@@ -2006,6 +2006,93 @@ fn oracle_object_statistics_rows_only_sql(schema: &str) -> String {
     )
 }
 
+fn oracle_table_object_statistics_query_plan(schema: &str, table: &str) -> Vec<ObjectStatisticsAttempt> {
+    vec![
+        ("all-segments", oracle_table_object_statistics_segments_sql(schema, table, "ALL_SEGMENTS"), true),
+        ("dba-segments", oracle_table_object_statistics_segments_sql(schema, table, "DBA_SEGMENTS"), true),
+        ("user-segments", oracle_table_object_statistics_user_segments_sql(schema, table), false),
+        ("rows-only", oracle_table_object_statistics_rows_only_sql(schema, table), true),
+    ]
+}
+
+/// Single-table statistics. The schema-wide variant above is the reason opening
+/// 表属性 felt slow: to size one table it aggregates every segment, index and LOB
+/// in the schema. Adding `SEGMENT_NAME`/`TABLE_NAME` predicates keeps the same
+/// shape but lets the dictionary indexes do the work.
+fn oracle_table_object_statistics_segments_sql(schema: &str, table: &str, segment_view: &str) -> String {
+    let owner = oracle_owner_filter(schema);
+    // Dictionary table names keep their stored case, so a quoted lowercase
+    // identifier has to survive verbatim — same rule as `oracle_columns_sql`.
+    let table = sql_string(table);
+    format!(
+        "SELECT t.TABLE_NAME, t.OWNER, t.NUM_ROWS, NVL(s.BYTES, 0) AS TOTAL_BYTES \
+         FROM ALL_TABLES t \
+         LEFT JOIN ( \
+           SELECT SUM(bytes) AS BYTES \
+           FROM ( \
+             SELECT s.BYTES \
+             FROM {segment_view} s \
+             WHERE s.OWNER = {owner} AND s.SEGMENT_NAME = {table} \
+               AND s.SEGMENT_TYPE IN ('TABLE','TABLE PARTITION','TABLE SUBPARTITION') \
+             UNION ALL \
+             SELECT s.BYTES \
+             FROM ALL_INDEXES i \
+             JOIN {segment_view} s ON s.OWNER = i.OWNER AND s.SEGMENT_NAME = i.INDEX_NAME \
+             WHERE i.TABLE_OWNER = {owner} AND i.TABLE_NAME = {table} \
+               AND s.SEGMENT_TYPE IN ('INDEX','INDEX PARTITION','INDEX SUBPARTITION') \
+             UNION ALL \
+             SELECT s.BYTES \
+             FROM ALL_LOBS l \
+             JOIN {segment_view} s ON s.OWNER = l.OWNER AND s.SEGMENT_NAME IN (l.SEGMENT_NAME, l.INDEX_NAME) \
+             WHERE l.OWNER = {owner} AND l.TABLE_NAME = {table} \
+               AND s.SEGMENT_TYPE IN ('LOBSEGMENT','LOB PARTITION','LOB SUBPARTITION','LOBINDEX') \
+           ) \
+         ) s ON 1 = 1 \
+         WHERE t.OWNER = {owner} AND t.TABLE_NAME = {table} AND t.NESTED = 'NO'",
+    )
+}
+
+fn oracle_table_object_statistics_user_segments_sql(schema: &str, table: &str) -> String {
+    let owner = oracle_owner_filter(schema);
+    let table = sql_string(table);
+    format!(
+        "SELECT t.TABLE_NAME, t.OWNER, t.NUM_ROWS, NVL(s.BYTES, 0) AS TOTAL_BYTES \
+         FROM ALL_TABLES t \
+         LEFT JOIN ( \
+           SELECT SUM(bytes) AS BYTES \
+           FROM ( \
+             SELECT s.BYTES \
+             FROM USER_SEGMENTS s \
+             WHERE s.SEGMENT_NAME = {table} \
+               AND s.SEGMENT_TYPE IN ('TABLE','TABLE PARTITION','TABLE SUBPARTITION') \
+             UNION ALL \
+             SELECT s.BYTES \
+             FROM ALL_INDEXES i \
+             JOIN USER_SEGMENTS s ON s.SEGMENT_NAME = i.INDEX_NAME \
+             WHERE i.TABLE_OWNER = {owner} AND i.TABLE_NAME = {table} \
+               AND s.SEGMENT_TYPE IN ('INDEX','INDEX PARTITION','INDEX SUBPARTITION') \
+             UNION ALL \
+             SELECT s.BYTES \
+             FROM ALL_LOBS l \
+             JOIN USER_SEGMENTS s ON s.SEGMENT_NAME IN (l.SEGMENT_NAME, l.INDEX_NAME) \
+             WHERE l.OWNER = {owner} AND l.TABLE_NAME = {table} \
+               AND s.SEGMENT_TYPE IN ('LOBSEGMENT','LOB PARTITION','LOB SUBPARTITION','LOBINDEX') \
+           ) \
+         ) s ON 1 = 1 \
+         WHERE t.OWNER = {owner} AND t.TABLE_NAME = {table} AND t.OWNER = USER AND t.NESTED = 'NO'",
+    )
+}
+
+fn oracle_table_object_statistics_rows_only_sql(schema: &str, table: &str) -> String {
+    format!(
+        "SELECT t.TABLE_NAME, t.OWNER, t.NUM_ROWS, CAST(NULL AS NUMBER) AS TOTAL_BYTES \
+         FROM ALL_TABLES t \
+         WHERE t.OWNER = {} AND t.TABLE_NAME = {} AND t.NESTED = 'NO'",
+        oracle_owner_filter(schema),
+        sql_string(table),
+    )
+}
+
 fn dameng_object_statistics_sql(schema: &str) -> String {
     // DM exposes a table-scoped size estimator. It avoids joining the global
     // segment and index dictionaries, which can exhaust memory on large catalogs.
@@ -2356,6 +2443,24 @@ async fn oracle_agent_list_object_statistics(
         }
     })
     .await
+}
+
+async fn oracle_agent_get_table_statistics(
+    client: Arc<db::agent_driver::PooledAgentClient>,
+    database: &str,
+    schema: &str,
+    table: &str,
+    timeout_duration: Option<Duration>,
+) -> Result<Option<db::ObjectStatistics>, String> {
+    let rows = object_statistics_from_query_plan("Oracle", schema, oracle_table_object_statistics_query_plan(schema, table), |sql| {
+        let client = client.clone();
+        async move {
+            let mut client = client.lock().await;
+            agent_object_statistics_query(&mut client, database, schema, &sql, timeout_duration).await
+        }
+    })
+    .await?;
+    Ok(rows.into_iter().next())
 }
 
 async fn dameng_agent_list_object_statistics(
@@ -6307,6 +6412,24 @@ for line in sys.stdin:
     }
 
     #[test]
+    fn oracle_table_statistics_sql_is_scoped_to_one_table() {
+        let plan = oracle_table_object_statistics_query_plan("BMS", "REK");
+
+        // Every attempt must constrain both the table and its segment name;
+        // an unscoped attempt is exactly the schema-wide scan this path exists
+        // to avoid.
+        for (source, sql, _) in &plan {
+            assert!(sql.contains("t.OWNER = 'BMS'"), "{source}: {sql}");
+            assert!(sql.contains("t.TABLE_NAME = 'REK'"), "{source}: {sql}");
+            assert!(!sql.contains("ORDER BY t.TABLE_NAME"), "{source} still lists the schema");
+        }
+        let all_segments = &plan[0].1;
+        assert!(all_segments.contains("s.SEGMENT_NAME = 'REK'"));
+        assert!(all_segments.contains("i.TABLE_NAME = 'REK'"));
+        assert!(all_segments.contains("l.TABLE_NAME = 'REK'"));
+    }
+
+    #[test]
     fn oracle_columns_sql_uses_exact_table_name_for_quoted_lowercase_tables() {
         let sql = oracle_columns_sql("DBX_TEST", "test").unwrap();
 
@@ -7646,6 +7769,84 @@ pub async fn list_object_statistics_core(
     .await;
     metadata_session.finish(state, connection_id, Some(database)).await;
     result
+}
+
+/// Statistics for a single table.
+///
+/// The list variant above answers for the whole schema, which on Oracle means
+/// aggregating every segment, index and LOB in it. Opening one table's
+/// properties does not need that: Oracle can answer from `ALL_TABLES.NUM_ROWS`
+/// plus a segment-name lookup, which is what PL/SQL Developer does.
+///
+/// Vendors without a table-scoped SQL keep working by falling back to the list
+/// query and picking the matching row.
+pub async fn get_table_statistics_core(
+    state: &AppState,
+    connection_id: &str,
+    database: &str,
+    schema: &str,
+    table: &str,
+) -> Result<Option<db::ObjectStatistics>, String> {
+    if table.trim().is_empty() {
+        return Ok(None);
+    }
+    let metadata_session =
+        EphemeralAgentMetadataSession::open(state, connection_id, Some(database), "table-statistics").await;
+    let result = retry_metadata_connection_for_session(
+        state,
+        connection_id,
+        Some(database),
+        metadata_session.client_session_id(),
+        || get_table_statistics_once(state, connection_id, database, schema, table, metadata_session.client_session_id()),
+    )
+    .await;
+    metadata_session.finish(state, connection_id, Some(database)).await;
+    result
+}
+
+async fn get_table_statistics_once(
+    state: &AppState,
+    connection_id: &str,
+    database: &str,
+    schema: &str,
+    table: &str,
+    client_session_id: Option<&str>,
+) -> Result<Option<db::ObjectStatistics>, String> {
+    let pool_key =
+        state.get_or_create_metadata_pool_for_session(connection_id, Some(database), client_session_id).await?;
+    let db_config = connection_config(state, connection_id).await;
+    let pool_handle = state.pool_handle(&pool_key).await;
+
+    if let Some(client) = extract_pool!(pool_handle.as_ref(), Agent) {
+        if db_config.as_ref().is_some_and(|config| config.db_type == DatabaseType::Oracle) {
+            return oracle_agent_get_table_statistics(
+                client,
+                database,
+                schema,
+                table,
+                agent_metadata_timeout(db_config.as_ref()),
+            )
+            .await;
+        }
+    }
+
+    let rows = list_object_statistics_once(state, connection_id, database, schema, client_session_id).await?;
+    Ok(pick_table_statistics(rows, table, schema))
+}
+
+fn pick_table_statistics(rows: Vec<db::ObjectStatistics>, table: &str, schema: &str) -> Option<db::ObjectStatistics> {
+    let mut name_match: Option<db::ObjectStatistics> = None;
+    for row in rows {
+        if !row.name.eq_ignore_ascii_case(table) {
+            continue;
+        }
+        let schema_matches = schema.trim().is_empty() || row.schema.as_deref().is_none_or(|value| value.eq_ignore_ascii_case(schema));
+        if schema_matches {
+            return Some(row);
+        }
+        name_match.get_or_insert(row);
+    }
+    name_match
 }
 
 pub async fn list_completion_objects_core(

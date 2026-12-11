@@ -434,6 +434,17 @@ pub async fn list_object_statistics(
 }
 
 #[tauri::command]
+pub async fn get_table_statistics(
+    state: State<'_, Arc<AppState>>,
+    connection_id: String,
+    database: String,
+    schema: String,
+    table: String,
+) -> Result<Option<db::ObjectStatistics>, String> {
+    dbx_core::schema::get_table_statistics_core(&state, &connection_id, &database, &schema, &table).await
+}
+
+#[tauri::command]
 pub async fn list_completion_objects(
     state: State<'_, Arc<AppState>>,
     connection_id: String,
