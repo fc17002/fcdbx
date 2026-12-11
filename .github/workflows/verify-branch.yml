@@ -1,0 +1,38 @@
+name: Verify branch
+
+# The repository CI only runs on main. This branch carries custom work that
+# still has to compile, so validate it here before spending an hour on a
+# portable build.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [custom-0.6.63, "custom-**"]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: pnpm/action-setup@v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check generated connection types
+        run: pnpm check:connection-types
+
+      - name: Type-check frontend
+        run: pnpm exec vue-tsc --noEmit -p apps/desktop/tsconfig.json
+
+      - name: Test the data grid actions
+        run: pnpm exec vitest run apps/desktop/src/composables/__tests__/useDataGridActions.spec.ts
