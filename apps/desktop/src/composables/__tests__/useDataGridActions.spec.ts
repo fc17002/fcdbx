@@ -1668,6 +1668,33 @@ describe("useDataGridActions", () => {
     expect(mocks.executeTabSql).toHaveBeenCalledWith("tab-1", "SELECT sorted", expect.objectContaining({ pagination: { limit: 10, offset: 0 }, preserveTotalRowCountDuringExecution: true }));
   });
 
+  it("keeps every loaded row when sorting after a load-all run", async () => {
+    const loadedRows = Array.from({ length: 380 }, (_, index) => [index + 1]);
+    const tab = {
+      id: "tab-1",
+      connectionId: "oracle-1",
+      database: "ORCL",
+      title: "Query",
+      sql: "SELECT sort_value FROM users",
+      resultBaseSql: "SELECT sort_value FROM users",
+      resultPageLimit: 100,
+      resultPageOffset: 0,
+      // "load all" appends past the logical first page without touching resultPageLimit.
+      result: { columns: ["sort_value"], rows: loadedRows, affected_rows: 380, execution_time_ms: 1, has_more: false },
+      mode: "query",
+      isDirty: false,
+      isExecuting: false,
+      isCancelling: false,
+      isExplaining: false,
+    } as QueryTab;
+    mocks.buildSortedQuerySql.mockResolvedValueOnce({ ok: true, sql: "SELECT sorted" });
+    const actions = useDataGridActions(computed(() => tab));
+
+    await actions.onSort(tab.id, "sort_value", 0, "asc", undefined, "database");
+
+    expect(mocks.executeTabSql).toHaveBeenCalledWith("tab-1", "SELECT sorted", expect.objectContaining({ pagination: { limit: 380, offset: 0 }, preserveTotalRowCountDuringExecution: true }));
+  });
+
   it("retries a failed keyless-table load without the row-id locator and remembers the connection (#12647)", async () => {
     const keylessColumn = { name: "id", data_type: "integer", is_nullable: true, column_default: null, is_primary_key: false, extra: null };
     // refresh 意图会用 getColumns 重建元数据：保持重建后仍然无主键

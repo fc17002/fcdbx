@@ -113,7 +113,12 @@ export function useDataGridActions(activeTab: ComputedRef<QueryTab | undefined>)
 
   function resultSortPagination(tab: QueryTab): { limit: number; offset: number } | undefined {
     const limit = tab.resultPageLimit;
-    return typeof limit === "number" && limit > 0 ? { limit, offset: 0 } : undefined;
+    if (typeof limit !== "number" || limit <= 0) return undefined;
+    // `resultPageLimit` stays on the logical first page after "load all", so
+    // sorting with it would drop the appended rows and force the user to load
+    // them again. Re-fetch the rows the grid already holds instead.
+    const loadedRows = tab.result?.rows.length ?? 0;
+    return { limit: Math.max(limit, loadedRows), offset: 0 };
   }
 
   function buildTableSql(tab: QueryTab, options: { orderBy?: string; limit?: number; offset?: number; whereInput?: string; previewPageSize?: number; includeRowId?: boolean } = {}): Promise<string> {
