@@ -3794,6 +3794,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Trigger",
     tableInfoNullable: "รับค่า NULL ได้",
     tableInfoEmpty: "ไม่มีเมทาดาทา",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "ค้นหา...",
     tableOwner: "เจ้าของ",
     tableOwnerUnavailable: "ไม่พร้อมใช้งาน",

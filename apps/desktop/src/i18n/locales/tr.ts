@@ -2709,6 +2709,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Tetikleyiciler",
     tableInfoNullable: "Boş olabilir",
     tableInfoEmpty: "Meta veri yok",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Ara...",
     tableOwner: "Sahip",
     tableOwnerUnavailable: "Kullanılamıyor",

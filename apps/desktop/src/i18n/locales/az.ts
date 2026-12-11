@@ -2717,6 +2717,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Triggerlər",
     tableInfoNullable: "NULL qəbul edir",
     tableInfoEmpty: "Metaverilənlər yoxdur",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Axtarış...",
     tableOwner: "Sahib",
     tableOwnerUnavailable: "Əlçatan deyil",

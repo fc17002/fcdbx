@@ -3400,6 +3400,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Trigger",
     tableInfoNullable: "Nullabile",
     tableInfoEmpty: "Nessun metadato",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Cerca...",
     tableOwner: "Proprietario",
     tableOwnerUnavailable: "Non disponibile",

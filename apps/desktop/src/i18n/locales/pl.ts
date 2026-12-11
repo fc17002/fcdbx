@@ -3076,6 +3076,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Wyzwalacze",
     tableInfoNullable: "Dopuszcza NULL",
     tableInfoEmpty: "Brak metadanych",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Szukaj...",
     tableOwner: "Właściciel",
     tableOwnerUnavailable: "Niedostępne",

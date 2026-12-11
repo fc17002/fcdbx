@@ -3018,6 +3018,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Trigger",
     tableInfoNullable: "Nullable",
     tableInfoEmpty: "Tidak ada metadata",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Cari...",
     tableOwner: "Pemilik",
     tableOwnerUnavailable: "Tidak tersedia",

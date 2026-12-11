@@ -3526,6 +3526,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Disparadores",
     tableInfoNullable: "Nulable",
     tableInfoEmpty: "Sin metadatos",
+    tableInfoLoadingDetails: "Loading details...",
     queryError: "Error de consulta",
     saveErrorTitle: "Error al guardar los cambios",
     dataUnavailable: "Los datos de la tabla deben volver a cargarse.",

@@ -3401,6 +3401,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "トリガー",
     tableInfoNullable: "NULL許容",
     tableInfoEmpty: "メタデータなし",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "検索...",
     tableOwner: "所有者",
     tableOwnerUnavailable: "取得できません",

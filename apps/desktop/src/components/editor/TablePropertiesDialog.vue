@@ -26,6 +26,8 @@ const props = defineProps<{
   foreignKeys: ForeignKeyInfo[];
   constraints: ConstraintInfo[];
   loading: boolean;
+  /** Indexes, foreign keys, constraints and statistics are still being fetched. */
+  detailLoading?: boolean;
   error?: string;
 }>();
 
@@ -44,9 +46,11 @@ const normalizedSearch = computed(() => searchQuery.value.trim().toLocaleLowerCa
 const tabs = computed(() => [
   { id: "overview" as const, label: t("grid.tableInfoOverview"), icon: Info },
   { id: "columns" as const, label: t("grid.tableInfoColumns"), icon: ListTree, count: props.columns.length },
-  { id: "indexes" as const, label: t("grid.tableInfoIndexes"), icon: KeyRound, count: props.indexes.length },
-  { id: "foreignKeys" as const, label: t("grid.tableInfoForeignKeys"), icon: Link2, count: props.foreignKeys.length },
-  { id: "constraints" as const, label: t("grid.tableInfoConstraints"), icon: ShieldCheck, count: props.constraints.length },
+  // Counts stay blank until the secondary facets land, so a slow Oracle schema
+  // never flashes "(0)" before the real numbers arrive.
+  { id: "indexes" as const, label: t("grid.tableInfoIndexes"), icon: KeyRound, count: props.detailLoading ? undefined : props.indexes.length },
+  { id: "foreignKeys" as const, label: t("grid.tableInfoForeignKeys"), icon: Link2, count: props.detailLoading ? undefined : props.foreignKeys.length },
+  { id: "constraints" as const, label: t("grid.tableInfoConstraints"), icon: ShieldCheck, count: props.detailLoading ? undefined : props.constraints.length },
 ]);
 
 const overviewRows = computed(() => {
@@ -181,9 +185,12 @@ watch(
           </table>
         </div>
 
-        <div v-else-if="!props.loading && activeTab === 'indexes'" class="divide-y">
-          <div v-if="props.indexes.length === 0" class="p-8 text-center text-xs text-muted-foreground">{{ t("grid.tableInfoEmpty") }}</div>
-          <template v-else>
+        <div v-else-if="!props.loading && activeTab === 'indexes'">
+          <div v-if="props.detailLoading" class="flex h-full min-h-32 items-center justify-center text-xs text-muted-foreground">
+            <Loader2 class="mr-2 h-4 w-4 animate-spin" />{{ t("grid.tableInfoLoadingDetails") }}
+          </div>
+          <div v-else-if="props.indexes.length === 0" class="p-8 text-center text-xs text-muted-foreground">{{ t("grid.tableInfoEmpty") }}</div>
+          <div v-else class="divide-y">
             <div v-for="index in props.indexes" :key="index.name" class="p-4 text-xs">
               <div class="font-medium">{{ index.name }}</div>
               <div class="mt-1 flex flex-wrap gap-1">
@@ -193,23 +200,29 @@ watch(
               </div>
               <div class="mt-2 font-mono text-[11px] text-muted-foreground">{{ index.columns.join(", ") }}</div>
             </div>
-          </template>
+          </div>
         </div>
 
-        <div v-else-if="!props.loading && activeTab === 'foreignKeys'" class="divide-y">
-          <div v-if="props.foreignKeys.length === 0" class="p-8 text-center text-xs text-muted-foreground">{{ t("grid.tableInfoEmpty") }}</div>
-          <template v-else>
+        <div v-else-if="!props.loading && activeTab === 'foreignKeys'">
+          <div v-if="props.detailLoading" class="flex h-full min-h-32 items-center justify-center text-xs text-muted-foreground">
+            <Loader2 class="mr-2 h-4 w-4 animate-spin" />{{ t("grid.tableInfoLoadingDetails") }}
+          </div>
+          <div v-else-if="props.foreignKeys.length === 0" class="p-8 text-center text-xs text-muted-foreground">{{ t("grid.tableInfoEmpty") }}</div>
+          <div v-else class="divide-y">
             <div v-for="foreignKey in props.foreignKeys" :key="`${foreignKey.name}:${foreignKey.column}`" class="p-4 text-xs">
               <div class="font-medium">{{ foreignKey.name }}</div>
               <div class="mt-1 font-mono text-[11px] text-muted-foreground">{{ foreignKey.column }} → {{ foreignKey.ref_schema ? `${foreignKey.ref_schema}.` : "" }}{{ foreignKey.ref_table }}.{{ foreignKey.ref_column }}</div>
               <div v-if="foreignKey.on_delete || foreignKey.on_update" class="mt-1 text-[11px] text-muted-foreground">{{ foreignKey.on_delete ? `ON DELETE ${foreignKey.on_delete}` : "" }}{{ foreignKey.on_update ? ` · ON UPDATE ${foreignKey.on_update}` : "" }}</div>
             </div>
-          </template>
+          </div>
         </div>
 
-        <div v-else-if="!props.loading && activeTab === 'constraints'" class="divide-y">
-          <div v-if="props.constraints.length === 0" class="p-8 text-center text-xs text-muted-foreground">{{ t("grid.tableInfoEmpty") }}</div>
-          <template v-else>
+        <div v-else-if="!props.loading && activeTab === 'constraints'">
+          <div v-if="props.detailLoading" class="flex h-full min-h-32 items-center justify-center text-xs text-muted-foreground">
+            <Loader2 class="mr-2 h-4 w-4 animate-spin" />{{ t("grid.tableInfoLoadingDetails") }}
+          </div>
+          <div v-else-if="props.constraints.length === 0" class="p-8 text-center text-xs text-muted-foreground">{{ t("grid.tableInfoEmpty") }}</div>
+          <div v-else class="divide-y">
             <div v-for="constraint in props.constraints" :key="constraint.name" class="p-4 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-medium">{{ constraint.name }}</span>
@@ -218,7 +231,7 @@ watch(
               <div v-if="constraint.columns.length" class="mt-1 font-mono text-[11px] text-muted-foreground">{{ constraint.columns.join(", ") }}</div>
               <div v-if="constraint.definition" class="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] text-muted-foreground">{{ constraint.definition }}</div>
             </div>
-          </template>
+          </div>
         </div>
       </div>
 

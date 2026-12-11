@@ -3398,6 +3398,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Gatilhos",
     tableInfoNullable: "Permite Nulo",
     tableInfoEmpty: "Sem metadados",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Pesquisar...",
     tableOwner: "Proprietário",
     tableOwnerUnavailable: "Indisponível",

@@ -3644,6 +3644,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "Триггеры",
     tableInfoNullable: "Допускает NULL",
     tableInfoEmpty: "Нет метаданных",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Поиск...",
     tableOwner: "Владелец",
     tableOwnerUnavailable: "Недоступно",

@@ -3910,6 +3910,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "触发器",
     tableInfoNullable: "可空",
     tableInfoEmpty: "暂无元数据",
+    tableInfoLoadingDetails: "正在加载详细信息...",
     tableInfoSearch: "搜索...",
     tableOwner: "所有者",
     tableOwnerUnavailable: "无法获取",

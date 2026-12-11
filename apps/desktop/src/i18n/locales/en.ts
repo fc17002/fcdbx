@@ -3979,6 +3979,7 @@ export default {
     tableInfoTriggers: "Triggers",
     tableInfoNullable: "Nullable",
     tableInfoEmpty: "No metadata",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "Search...",
     tableOwner: "Owner",
     tableOwnerUnavailable: "Unavailable",

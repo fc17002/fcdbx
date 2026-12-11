@@ -455,6 +455,8 @@ interface TablePropertiesPanelState {
   foreignKeys: ForeignKeyInfo[];
   constraints: ConstraintInfo[];
   loading: boolean;
+  /** Secondary facets (statistics, indexes, foreign keys, constraints) still arriving. */
+  detailLoading: boolean;
   error: string;
   requestId: number;
 }
@@ -479,27 +481,41 @@ async function loadTableProperties(panel: TablePropertiesPanelState, requestId: 
   };
   const loadFacet = <T>(facet: Parameters<typeof loadObjectMetadataFacet>[1], loader: () => Promise<T>) => loadObjectMetadataFacet(request, facet, loader).then((result) => result.value);
   const statisticsSchema = panel.schema || panel.database;
-  const [columnsResult, statisticsResult, commentResult, ownerResult, indexesResult, foreignKeysResult, constraintsResult] = await Promise.allSettled([
+
+  // The dialog only needs these three to be useful, and all of them are indexed
+  // dictionary lookups scoped to one table. Resolve them first so the panel is
+  // readable immediately instead of waiting on the whole-schema scans below
+  // (ALL_SEGMENTS for statistics takes seconds to minutes on a large Oracle
+  // schema, which is what made opening this dialog feel slow).
+  const [columnsResult, commentResult, ownerResult] = await Promise.allSettled([
     loadFacet("columns", () => api.getColumns(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog, props.clientSessionId)),
-    api.listObjectStatistics(props.connectionId, panel.database, statisticsSchema),
     loadFacet("comment", () => api.getTableComment(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
     loadFacet("owner", () => api.getTableOwner(props.connectionId!, panel.database, panel.schema, panel.target.name)),
-    loadFacet("indexes", () => api.listIndexes(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
-    loadFacet("foreign-keys", () => api.listForeignKeys(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
-    loadFacet("constraints", () => api.listConstraints(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
   ]);
   const current = tablePropertiesPanel.value;
   if (!current || current.requestId !== requestId) return;
 
   current.columns = columnsResult.status === "fulfilled" ? columnsResult.value : [];
-  current.statistics = statisticsResult.status === "fulfilled" ? (findTableStatistics(statisticsResult.value, panel.target.name, panel.schema) ?? null) : null;
   current.comment = commentResult.status === "fulfilled" ? commentResult.value : null;
   current.owner = ownerResult.status === "fulfilled" ? ownerResult.value : null;
-  current.indexes = indexesResult.status === "fulfilled" ? indexesResult.value : [];
-  current.foreignKeys = foreignKeysResult.status === "fulfilled" ? foreignKeysResult.value : [];
-  current.constraints = constraintsResult.status === "fulfilled" ? constraintsResult.value : [];
   current.error = columnsResult.status === "rejected" ? (columnsResult.reason instanceof Error ? columnsResult.reason.message : String(columnsResult.reason)) : "";
   current.loading = false;
+
+  // Secondary facets fill in afterwards; the tab counts update on their own.
+  const [statisticsResult, indexesResult, foreignKeysResult, constraintsResult] = await Promise.allSettled([
+    api.listObjectStatistics(props.connectionId, panel.database, statisticsSchema),
+    loadFacet("indexes", () => api.listIndexes(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+    loadFacet("foreign-keys", () => api.listForeignKeys(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+    loadFacet("constraints", () => api.listConstraints(props.connectionId!, panel.database, panel.schema, panel.target.name, props.catalog)),
+  ]);
+  const latest = tablePropertiesPanel.value;
+  if (!latest || latest.requestId !== requestId) return;
+
+  latest.statistics = statisticsResult.status === "fulfilled" ? (findTableStatistics(statisticsResult.value, panel.target.name, panel.schema) ?? null) : null;
+  latest.indexes = indexesResult.status === "fulfilled" ? indexesResult.value : [];
+  latest.foreignKeys = foreignKeysResult.status === "fulfilled" ? foreignKeysResult.value : [];
+  latest.constraints = constraintsResult.status === "fulfilled" ? constraintsResult.value : [];
+  latest.detailLoading = false;
 }
 
 async function openTableProperties(target: SqlObjectNavigationTarget) {
@@ -519,6 +535,7 @@ async function openTableProperties(target: SqlObjectNavigationTarget) {
     foreignKeys: [],
     constraints: [],
     loading: true,
+    detailLoading: true,
     error: "",
     requestId,
   };
@@ -3366,6 +3383,7 @@ defineExpose({
       :foreign-keys="tablePropertiesPanel.foreignKeys"
       :constraints="tablePropertiesPanel.constraints"
       :loading="tablePropertiesPanel.loading"
+      :detail-loading="tablePropertiesPanel.detailLoading"
       :error="tablePropertiesPanel.error"
       @update:open="closeTableProperties"
     />

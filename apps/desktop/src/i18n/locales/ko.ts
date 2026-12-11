@@ -3509,6 +3509,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "트리거",
     tableInfoNullable: "NULL 허용",
     tableInfoEmpty: "메타데이터 없음",
+    tableInfoLoadingDetails: "Loading details...",
     tableInfoSearch: "검색...",
     tableOwner: "소유자",
     tableOwnerUnavailable: "사용할 수 없음",

@@ -3380,6 +3380,7 @@ export default withEnglishFallback({
     tableInfoTriggers: "觸發器",
     tableInfoNullable: "可為空",
     tableInfoEmpty: "無",
+    tableInfoLoadingDetails: "正在載入詳細資訊...",
     tableInfoSearch: "搜尋……",
     tableOwner: "擁有者",
     tableOwnerUnavailable: "無法取得",
