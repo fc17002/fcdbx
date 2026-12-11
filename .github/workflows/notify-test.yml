@@ -1,0 +1,45 @@
+name: WeCom notify test
+
+# Sends a single WeCom message so the WECOM_WEBHOOK secret can be verified in
+# seconds instead of after a full desktop build.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send test message
+        shell: pwsh
+        env:
+          WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WECOM_WEBHOOK)) {
+            Write-Error "WECOM_WEBHOOK is empty. Add it under Settings -> Secrets and variables -> Actions -> Repository secrets."
+            exit 1
+          }
+          Write-Host "Webhook host: $(([uri]$env:WECOM_WEBHOOK).Host)"
+          $lines = @(
+            "🔔 DBX 通知测试",
+            "> 仓库：${{ github.repository }}",
+            "> 分支：${{ github.ref_name }}",
+            "> 触发人：${{ github.actor }}",
+            "> 如果你看到这条，说明 webhook 配置正确。"
+          )
+          $payload = @{
+            msgtype  = "markdown"
+            markdown = @{ content = ($lines -join "`n") }
+          } | ConvertTo-Json -Depth 5
+          $response = Invoke-RestMethod -Uri $env:WECOM_WEBHOOK -Method Post `
+            -ContentType "application/json; charset=utf-8" `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
+          Write-Host "Response: $($response | ConvertTo-Json -Compress)"
+          if ($response.errcode -ne 0) {
+            Write-Error "WeCom rejected the message: errcode=$($response.errcode) errmsg=$($response.errmsg)"
+            exit 1
+          }
