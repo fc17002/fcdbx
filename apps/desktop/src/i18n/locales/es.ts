@@ -9022,6 +9022,7 @@ export default withEnglishFallback({
     jdbcTab: "Drivers JDBC",
     securityTab: "Seguridad",
     aboutTab: "Acerca de",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "Familia tipográfica",
     dataGridFontFamily: "Fuente de la cuadrícula de resultados",
     dataGridFontFamilyDescription: "Se aplica a resultados de consultas, datos de tablas, encabezados de columnas y editores dentro de las celdas.",

@@ -8819,6 +8819,7 @@ export default withEnglishFallback({
     jdbcTab: "JDBCドライバー",
     securityTab: "セキュリティ",
     aboutTab: "バージョン情報",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "フォントファミリー",
     dataGridFontFamily: "結果グリッドのフォント",
     dataGridFontFamilyDescription: "クエリ結果、テーブルデータ、列ヘッダー、セル内エディターに適用します。",

@@ -54,7 +54,19 @@ jobs:
       - name: Assemble portable folder
         shell: pwsh
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          # This branch versions by build date, so prefer the personal version
+          # over the upstream package version when naming the artifact.
+          $notes = "apps/desktop/src/lib/app/personalBuildNotes.ts"
+          $version = $null
+          if (Test-Path $notes) {
+            $match = Select-String -Path $notes -Pattern 'version:\s*"([0-9]{8})"' | Select-Object -First 1
+            if ($match) { $version = $match.Matches[0].Groups[1].Value }
+          }
+          if (!$version) {
+            $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+            Write-Host "Falling back to the package version: $version"
+          }
+          Write-Host "Portable build version: $version"
           $exe = Get-ChildItem -Path target -Recurse -Filter dbx.exe -File |
             Where-Object { $_.FullName -match '\\release\\' } |
             Select-Object -First 1

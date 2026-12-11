@@ -10375,6 +10375,7 @@ export default withEnglishFallback({
     jdbcTab: "Драйверы JDBC",
     securityTab: "Безопасность",
     aboutTab: "О программе",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "Семейство шрифтов",
     dataGridFontFamily: "Шрифт таблицы результатов",
     dataGridFontFamilyDescription: "Применяется к результатам запросов, данным таблиц, заголовкам столбцов и встроенным редакторам ячеек.",

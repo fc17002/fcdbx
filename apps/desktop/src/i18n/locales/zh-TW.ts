@@ -7883,6 +7883,7 @@ export default withEnglishFallback({
     jdbcTab: "JDBC 驅動程式",
     securityTab: "安全",
     aboutTab: "關於我們",
+    personalBuildTitle: "個人版本更新",
     dataTab: "資料",
     sqlFileSection: "SQL 檔案",
     tunnelsTab: "隧道維護",

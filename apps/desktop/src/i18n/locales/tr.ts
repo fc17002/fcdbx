@@ -7574,6 +7574,7 @@ export default withEnglishFallback({
     jdbcTab: "JDBC Sürücüleri",
     securityTab: "Güvenlik",
     aboutTab: "Hakkında",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "Yazı Tipi Ailesi",
     dataGridFontFamily: "Sonuç Tablosu Yazı Tipi",
     dataGridFontFamilyDescription: "Sorgu sonuçları, tablo verisi, sütun başlıkları ve satır içi hücre düzenleyicileri için geçerlidir.",

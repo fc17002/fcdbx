@@ -8427,6 +8427,7 @@ export default withEnglishFallback({
     jdbcTab: "Driver JDBC",
     securityTab: "Keamanan",
     aboutTab: "Tentang",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "Jenis Font",
     dataGridFontFamily: "Font Grid Hasil",
     dataGridFontFamilyDescription: "Berlaku untuk hasil kueri, data tabel, header kolom, dan editor sel inline.",

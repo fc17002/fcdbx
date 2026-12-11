@@ -10752,6 +10752,7 @@ export default withEnglishFallback({
     jdbcTab: "Driver JDBC",
     securityTab: "ความปลอดภัย",
     aboutTab: "เกี่ยวกับ",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "ตระกูลฟอนต์",
     dataGridFontFamily: "ฟอนต์กริดผลลัพธ์",
     dataGridFontFamilyDescription: "ใช้กับผลลัพธ์ Query ข้อมูลตาราง ส่วนหัวคอลัมน์ และ Editor เซลล์แบบฝัง",

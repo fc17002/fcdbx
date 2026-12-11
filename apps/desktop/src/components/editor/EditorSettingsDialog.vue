@@ -406,6 +406,7 @@ import {
 } from "@/lib/settings/settingsSearch";
 import { findSettingsSearchHighlightTarget } from "@/lib/settings/settingsSearchHighlight";
 import { LOCALE_OPTIONS } from "@/lib/app/localeOptions";
+import { PERSONAL_BUILD_ENTRIES as personalBuildEntries } from "@/lib/app/personalBuildNotes";
 import LocaleFlag from "@/components/icons/LocaleFlag.vue";
 import {
   DEFAULT_WEB_DAV_AUTO_UPLOAD_INTERVAL_MINUTES,
@@ -13847,6 +13848,25 @@ LIMIT 100;</pre>
                   </div>
                   <div class="mt-1 text-sm text-primary">dbxio.com</div>
                 </button>
+              </div>
+
+              <div class="rounded-lg border p-4" data-personal-build-notes>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Label>{{ t("settings.personalBuildTitle") }}</Label>
+                  <span class="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary">{{ personalBuildEntries[0]?.version }}</span>
+                </div>
+                <div v-for="entry in personalBuildEntries" :key="entry.version" class="mt-3 first:mt-3">
+                  <div class="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span class="font-mono">{{ entry.version }}</span>
+                    <span class="h-px flex-1 bg-border" />
+                  </div>
+                  <ul class="mt-2 space-y-1.5 text-sm text-muted-foreground">
+                    <li v-for="note in entry.notes" :key="note" class="flex gap-2">
+                      <span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary/60" />
+                      <span class="min-w-0">{{ note }}</span>
+                    </li>
+                  </ul>
+                </div>
               </div>
             </section>
           </div>

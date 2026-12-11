@@ -8798,6 +8798,7 @@ export default withEnglishFallback({
     jdbcTab: "Drivers JDBC",
     securityTab: "Segurança",
     aboutTab: "Sobre",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "Família da fonte",
     dataGridFontFamily: "Fonte da grade de resultados",
     dataGridFontFamilyDescription: "Aplica-se aos resultados de consultas, dados de tabelas, cabeçalhos de colunas e editores dentro das células.",

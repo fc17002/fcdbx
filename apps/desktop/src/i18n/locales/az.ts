@@ -7693,6 +7693,7 @@ export default withEnglishFallback({
     jdbcTab: "JDBC drayverləri",
     securityTab: "Təhlükəsizlik",
     aboutTab: "Haqqında",
+    personalBuildTitle: "Personal build notes",
     fontFamily: "Şrift ailəsi",
     dataGridFontFamily: "Nəticə cədvəlinin şrifti",
     dataGridFontFamilyDescription: "Sorğu nəticələrinə, cədvəl verilənlərinə, sütun başlıqlarına və xanadaxili redaktorlara tətbiq olunur.",
