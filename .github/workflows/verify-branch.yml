@@ -32,6 +32,9 @@ jobs:
         run: pnpm check:connection-types
 
       - name: Type-check frontend
+        env:
+          # vue-tsc over the whole desktop app exceeds the default V8 heap.
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm exec vue-tsc --noEmit -p apps/desktop/tsconfig.json
 
       - name: Test the data grid actions
