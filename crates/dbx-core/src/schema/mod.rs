@@ -1638,28 +1638,30 @@ fn oracle_columns_sql_for_resolved_owner(owner: &str, table: &str, db_link: Opti
     }
     let owner = sql_string(owner);
     let at = oracle_dictionary_link_suffix(db_link)?;
+    // Both lookups used to be correlated subqueries, so a 44-column table ran 88
+    // dictionary scans over ALL_CONS_COLUMNS/ALL_COL_COMMENTS — the usual source
+    // of multi-second (sometimes minute-long) column loads on a large catalogue.
+    // Scope them to the table once and join instead.
     Ok(format!(
         "SELECT c.COLUMN_NAME, c.DATA_TYPE, c.NULLABLE, c.DATA_DEFAULT, \
          c.DATA_LENGTH, c.DATA_PRECISION, c.DATA_SCALE, c.COLUMN_ID, \
-         CASE WHEN EXISTS ( \
-           SELECT 1 \
+         CASE WHEN pk.COLUMN_NAME IS NULL THEN 0 ELSE 1 END AS IS_PK, \
+         cm.COMMENTS \
+         FROM ALL_TAB_COLUMNS{at} c \
+         LEFT JOIN ( \
+           SELECT DISTINCT cols.COLUMN_NAME \
            FROM ALL_CONS_COLUMNS{at} cols \
            JOIN ALL_CONSTRAINTS{at} con \
              ON con.OWNER = cols.OWNER \
             AND con.CONSTRAINT_NAME = cols.CONSTRAINT_NAME \
             AND con.CONSTRAINT_TYPE = 'P' \
-           WHERE cols.OWNER = c.OWNER \
-             AND cols.TABLE_NAME = c.TABLE_NAME \
-             AND cols.COLUMN_NAME = c.COLUMN_NAME \
-         ) THEN 1 ELSE 0 END AS IS_PK, \
-         ( \
-           SELECT cm.COMMENTS \
-           FROM ALL_COL_COMMENTS{at} cm \
-           WHERE cm.OWNER = c.OWNER \
-             AND cm.TABLE_NAME = c.TABLE_NAME \
-             AND cm.COLUMN_NAME = c.COLUMN_NAME \
-         ) AS COMMENTS \
-         FROM ALL_TAB_COLUMNS{at} c \
+           WHERE cols.OWNER = {owner} \
+             AND cols.TABLE_NAME = {table} \
+         ) pk ON pk.COLUMN_NAME = c.COLUMN_NAME \
+         LEFT JOIN ALL_COL_COMMENTS{at} cm \
+           ON cm.OWNER = c.OWNER \
+          AND cm.TABLE_NAME = c.TABLE_NAME \
+          AND cm.COLUMN_NAME = c.COLUMN_NAME \
          WHERE c.OWNER = {owner} \
            AND c.TABLE_NAME = {table} \
          ORDER BY c.COLUMN_ID",
@@ -6440,9 +6442,12 @@ for line in sys.stdin:
         assert!(!sql.contains("CONNECT BY"));
         assert!(sql.contains("c.OWNER = 'DBX_TEST'"));
         assert!(sql.contains("c.TABLE_NAME = 'test'"));
-        assert!(sql.contains("cols.OWNER = c.OWNER"));
-        assert!(sql.contains("cols.TABLE_NAME = c.TABLE_NAME"));
-        assert!(sql.contains("cm.OWNER = c.OWNER"));
+        // Table-scoped lookups, not per-column correlated subqueries.
+        assert!(sql.contains("LEFT JOIN ALL_COL_COMMENTS"));
+        assert!(sql.contains("cols.OWNER = 'DBX_TEST'"));
+        assert!(sql.contains("cols.TABLE_NAME = 'test'"));
+        assert!(sql.contains("pk.COLUMN_NAME = c.COLUMN_NAME"));
+        assert!(!sql.contains("cols.OWNER = c.OWNER"), "{sql}");
     }
 
     #[test]

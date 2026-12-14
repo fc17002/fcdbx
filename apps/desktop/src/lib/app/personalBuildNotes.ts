@@ -15,6 +15,12 @@ export interface PersonalBuildEntry {
 
 export const PERSONAL_BUILD_ENTRIES: PersonalBuildEntry[] = [
   {
+    version: "20261214",
+    notes: [
+      "修复 Oracle 查询字段信息很慢的问题：原来每取一个字段都要单独查一次数据字典，44 个字段就是 88 次查找；现在改为按表一次性关联查询。",
+    ],
+  },
+  {
     version: "20261211",
     notes: [
       "新增「查看表属性」：在 SQL 编辑器里右键表名即可打开，含表注释、字段注释、索引、外键、约束。",
