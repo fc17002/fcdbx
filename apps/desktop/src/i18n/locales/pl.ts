@@ -9055,6 +9055,7 @@ export default withEnglishFallback({
     debugLogsDownload: "Pobierz dzienniki",
     debugLogsDownloaded: "Pobrano",
     debugLogsClear: "Wyczyść dzienniki",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Struktura tabeli",
     dataGridDisplay: "Wyświetlanie siatki danych",
     dataGridToolbarLayout: "Układ paska narzędzi siatki danych",

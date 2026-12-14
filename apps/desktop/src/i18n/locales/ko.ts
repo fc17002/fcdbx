@@ -9115,6 +9115,7 @@ export default withEnglishFallback({
     debugLogsDownload: "로그 다운로드",
     debugLogsDownloaded: "다운로드했습니다",
     debugLogsClear: "로그 지우기",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "테이블 구조",
     dataGridDisplay: "데이터 그리드 표시",
     dataGridToolbarLayout: "데이터 표 도구 모음 레이아웃",

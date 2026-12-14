@@ -8629,6 +8629,7 @@ export default withEnglishFallback({
     debugLogsDownload: "Unduh log",
     debugLogsDownloaded: "Terunduh",
     debugLogsClear: "Hapus log",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Struktur Tabel",
     dataGridDisplay: "Tampilan grid data",
     dataGridToolbarLayout: "Tata letak bilah alat grid data",

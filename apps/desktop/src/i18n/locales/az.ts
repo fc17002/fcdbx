@@ -7889,6 +7889,7 @@ export default withEnglishFallback({
     debugLogsDownload: "Jurnalları endir",
     debugLogsDownloaded: "Endirildi",
     debugLogsClear: "Jurnalları təmizlə",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Cədvəl strukturu",
     dataGridDisplay: "Verilənlər cədvəlinin görünüşü",
     dataGridFilterView: "Cədvəl süzgəcinin görünüşü",

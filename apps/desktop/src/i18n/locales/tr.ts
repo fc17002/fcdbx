@@ -7770,6 +7770,7 @@ export default withEnglishFallback({
     debugLogsDownload: "Günlükleri indir",
     debugLogsDownloaded: "İndirildi",
     debugLogsClear: "Günlükleri temizle",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Tablo Yapısı",
     dataGridDisplay: "Veri tablosu görünümü",
     dataGridFilterView: "Tablo filtresi görünümü",

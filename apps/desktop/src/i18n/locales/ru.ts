@@ -10577,6 +10577,7 @@ export default withEnglishFallback({
     debugLogsDownload: "Скачать журналы",
     debugLogsDownloaded: "Скачано",
     debugLogsClear: "Очистить журналы",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Структура таблицы",
     dataGridDisplay: "Отображение таблицы данных",
     dataGridToolbarLayout: "Макет панели инструментов таблицы данных",

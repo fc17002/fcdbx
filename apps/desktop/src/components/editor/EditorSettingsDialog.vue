@@ -157,7 +157,7 @@ import { isTauriRuntime } from "@/lib/backend/tauriRuntime";
 import { useTheme } from "@/composables/useTheme";
 import { copyToClipboard, readTextFromClipboard } from "@/lib/common/clipboard";
 import { importClipboardApiKeyAfterConfirmation, type AiConfigDeepLinkDraft } from "@/lib/ai/aiConfigDeepLink";
-import { clearDebugLogs as clearStoredDebugLogs, downloadDebugLogs, getDebugLogBundleText } from "@/lib/backend/debugLog";
+import { clearDebugLogs as clearStoredDebugLogs, downloadDebugLogs, getDebugLogBundleText, getDebugLogEntryCount } from "@/lib/backend/debugLog";
 import {
   aiTestConnection,
   loadCcSwitchAiConfigs,
@@ -864,6 +864,7 @@ const duckDbRestarting = ref(false);
 const editSidebarTablePageSize = ref(settingsStore.desktopSettings.sidebar_table_page_size ?? DEFAULT_SIDEBAR_TABLE_PAGE_SIZE);
 const debugLogCopied = ref(false);
 const debugLogDownloaded = ref(false);
+const debugLogEntryCount = ref(0);
 const editShowColumnCommentsInHeader = ref(settingsStore.editorSettings.showColumnCommentsInHeader);
 const editDataGridColumnCommentsInInfoArea = ref(settingsStore.editorSettings.dataGridColumnCommentsInInfoArea);
 const editShowColumnTypesInHeader = ref(settingsStore.editorSettings.showColumnTypesInHeader);
@@ -2331,6 +2332,7 @@ watch(
       editQuitOnClose.value = settingsStore.desktopSettings.quit_on_close;
       editIconTheme.value = settingsStore.desktopSettings.icon_theme;
       editDebugLoggingEnabled.value = settingsStore.desktopSettings.debug_logging_enabled;
+      debugLogEntryCount.value = getDebugLogEntryCount();
       editMetadataCacheMaxMemoryMb.value = settingsStore.desktopSettings.metadata_cache_max_memory_mb;
       editDuckDbWorkerProcessIsolation.value = settingsStore.desktopSettings.duckdb_worker_process_isolation;
       editSidebarTablePageSize.value = settingsStore.desktopSettings.sidebar_table_page_size ?? DEFAULT_SIDEBAR_TABLE_PAGE_SIZE;
@@ -4025,6 +4027,7 @@ function openExternalUrl(url: string) {
 async function copyDebugLogs() {
   await copyToClipboard(await getDebugLogBundleText());
   debugLogCopied.value = true;
+  debugLogEntryCount.value = getDebugLogEntryCount();
   window.setTimeout(() => {
     debugLogCopied.value = false;
   }, 1500);
@@ -4193,6 +4196,8 @@ function clearDebugLogs() {
   clearStoredDebugLogs();
   debugLogCopied.value = false;
   debugLogDownloaded.value = false;
+  debugLogEntryCount.value = getDebugLogEntryCount();
+  toast(t("settings.debugLogsCleared"), 2000);
 }
 
 async function exportDebugLogs() {
@@ -6186,6 +6191,7 @@ watch(
       editQuitOnClose.value = settingsStore.desktopSettings.quit_on_close;
       editIconTheme.value = settingsStore.desktopSettings.icon_theme;
       editDebugLoggingEnabled.value = settingsStore.desktopSettings.debug_logging_enabled;
+      debugLogEntryCount.value = getDebugLogEntryCount();
       editMetadataCacheMaxMemoryMb.value = settingsStore.desktopSettings.metadata_cache_max_memory_mb;
       editDuckDbWorkerProcessIsolation.value = settingsStore.desktopSettings.duckdb_worker_process_isolation;
       editDuckDbWorkerMaxProcesses.value = settingsStore.desktopSettings.duckdb_worker_max_processes;
@@ -13766,7 +13772,7 @@ LIMIT 100;</pre>
                 </div>
                 <div class="flex justify-end gap-2">
                   <Button type="button" variant="outline" size="sm" @click="clearDebugLogs">
-                    {{ t("settings.debugLogsClear") }}
+                    {{ t("settings.debugLogsClear") }}<span v-if="debugLogEntryCount > 0" class="ml-1 text-muted-foreground">({{ debugLogEntryCount }})</span>
                   </Button>
                   <Button type="button" variant="outline" size="sm" @click="copyDebugLogs">
                     {{ debugLogCopied ? t("settings.debugLogsCopied") : t("settings.debugLogsCopy") }}

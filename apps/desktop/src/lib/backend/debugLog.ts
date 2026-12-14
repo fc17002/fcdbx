@@ -229,6 +229,10 @@ export function setDebugLoggingEnabled(enabled: boolean) {
   }
 }
 
+export function getDebugLogEntryCount(): number {
+  return readEntries().length;
+}
+
 export function clearDebugLogs() {
   if (pendingFlushTimer !== null) {
     clearTimeout(pendingFlushTimer);

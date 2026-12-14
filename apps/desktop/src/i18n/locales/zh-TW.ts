@@ -8112,6 +8112,7 @@ export default withEnglishFallback({
     debugLogsDownload: "下載日誌",
     debugLogsDownloaded: "已下載",
     debugLogsClear: "清空日誌",
+    debugLogsCleared: "日誌已清空",
     tableStructureSection: "表結構",
     dataGridDisplay: "資料表格顯示",
     dataGridToolbarLayout: "資料表工具列版面配置",

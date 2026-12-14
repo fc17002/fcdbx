@@ -10954,6 +10954,7 @@ export default withEnglishFallback({
     debugLogsDownload: "ดาวน์โหลด Log",
     debugLogsDownloaded: "ดาวน์โหลดแล้ว",
     debugLogsClear: "ล้าง Log",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "โครงสร้างตาราง",
     dataGridDisplay: "การแสดงกริดข้อมูล",
     dataGridToolbarLayout: "เค้าโครง Toolbar กริดข้อมูล",

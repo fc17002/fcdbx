@@ -10421,6 +10421,7 @@ export default {
     debugLogsDownload: "Download logs",
     debugLogsDownloaded: "Downloaded",
     debugLogsClear: "Clear logs",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Table Structure",
     dataGridDisplay: "Data grid display",
     dataGridToolbarLayout: "Data grid toolbar layout",

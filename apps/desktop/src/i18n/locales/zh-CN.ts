@@ -10387,6 +10387,7 @@ export default withEnglishFallback({
     debugLogsDownload: "下载日志",
     debugLogsDownloaded: "已下载",
     debugLogsClear: "清空日志",
+    debugLogsCleared: "日志已清空",
     tableStructureSection: "表结构",
     dataGridDisplay: "数据表格显示",
     dataGridToolbarLayout: "表格工具栏布局",

@@ -8994,6 +8994,7 @@ export default withEnglishFallback({
     debugLogsDownload: "Scarica log",
     debugLogsDownloaded: "Scaricati",
     debugLogsClear: "Cancella log",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "Struttura tabella",
     dataGridDisplay: "Visualizzazione griglia dati",
     dataGridToolbarLayout: "Layout della barra degli strumenti della tabella",

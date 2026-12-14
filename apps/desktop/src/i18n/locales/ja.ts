@@ -9004,6 +9004,7 @@ export default withEnglishFallback({
     debugLogsDownload: "ログをダウンロード",
     debugLogsDownloaded: "ダウンロードしました",
     debugLogsClear: "ログをクリア",
+    debugLogsCleared: "Debug logs cleared",
     tableStructureSection: "テーブル構造",
     dataGridDisplay: "データグリッド表示",
     dataGridToolbarLayout: "テーブルツールバーのレイアウト",
