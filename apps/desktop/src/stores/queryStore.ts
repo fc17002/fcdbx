@@ -1673,6 +1673,12 @@ export const useQueryStore = defineStore("query", () => {
   const pendingTabSessionResets = new Map<string, Promise<void>>();
   const pendingResultRunRestores = new Map<string, string>();
   const pendingResultRunPreparations = new WeakMap<QueryTab, string>();
+  // 每个快照 key 最近一次成功写入时的内容指纹。写快照前若指纹未变，
+  // 说明内存状态与已有快照一致，回收前不必再次序列化整份大结果。
+  const persistedResultSnapshotFingerprints = new Map<string, string>();
+  const resultSnapshotObjectIds = new WeakMap<object, number>();
+  const resultSnapshotContentVersions = new WeakMap<object, number>();
+  let nextResultSnapshotObjectId = 0;
   const multiDbExecutionWorkers = new Map<string, QueryTab>();
   const multiDbExecutionWorkerScopes = new Map<string, Set<string>>();
   let resultCacheTrimScheduled = false;
@@ -1950,6 +1956,8 @@ export const useQueryStore = defineStore("query", () => {
   /** 结果负载被原地修改（如保存后写回单元格）时，让持有它的 tab/run 的字节估算失效，下次访问按需重算。 */
   function invalidateResultEstimateForPayload(result: QueryResult | undefined) {
     if (!result) return;
+    const rawResult = toRaw(result) as object;
+    resultSnapshotContentVersions.set(rawResult, (resultSnapshotContentVersions.get(rawResult) ?? 0) + 1);
     for (const tab of tabs.value) {
       if (tab.result === result || tab.results?.includes(result)) tab.resultEstimatedBytes = undefined;
       for (const run of tab.resultRuns ?? []) {
@@ -1987,7 +1995,10 @@ export const useQueryStore = defineStore("query", () => {
     tab.resultEvicted = options.evicted ? true : undefined;
     tab.resultCacheState = options.evicted ? tab.resultCacheState : undefined;
     if (!options.evicted) {
-      if (tab.resultCacheKey && !options.preserveCacheSnapshot) void deleteTabResultSnapshot(tab.resultCacheKey);
+      if (tab.resultCacheKey && !options.preserveCacheSnapshot) {
+        persistedResultSnapshotFingerprints.delete(tab.resultCacheKey);
+        void deleteTabResultSnapshot(tab.resultCacheKey);
+      }
       tab.resultCacheKey = undefined;
       // Drop the stale view snapshot but do NOT tombstone: ordinary execution
       // clears the payload before running, and the replacement result must stay
@@ -2026,7 +2037,10 @@ export const useQueryStore = defineStore("query", () => {
   function clearResultRunSnapshots(tab: QueryTab) {
     for (const run of tab.resultRuns ?? []) {
       if (run.resultSessionId) void closeResultRunSession(tab, run);
-      if (run.resultCacheKey) void deleteTabResultSnapshot(run.resultCacheKey);
+      if (run.resultCacheKey) {
+        persistedResultSnapshotFingerprints.delete(run.resultCacheKey);
+        void deleteTabResultSnapshot(run.resultCacheKey);
+      }
     }
   }
 
@@ -2042,7 +2056,10 @@ export const useQueryStore = defineStore("query", () => {
   }
 
   function clearResultRuns(tab: QueryTab) {
-    for (const run of tab.resultRuns ?? []) clearResultRunPayload(run);
+    for (const run of tab.resultRuns ?? []) {
+      clearResultRunPayload(run);
+      if (run.resultCacheKey) persistedResultSnapshotFingerprints.delete(run.resultCacheKey);
+    }
     tab.resultRuns = undefined;
     tab.activeResultRunId = undefined;
   }
@@ -2135,6 +2152,79 @@ export const useQueryStore = defineStore("query", () => {
     return true;
   }
 
+  function resultSnapshotObjectToken(value: unknown): string {
+    if (value === null || typeof value !== "object") return "";
+    const raw = toRaw(value) as object;
+    let id = resultSnapshotObjectIds.get(raw);
+    if (id === undefined) {
+      id = ++nextResultSnapshotObjectId;
+      resultSnapshotObjectIds.set(raw, id);
+    }
+    const version = resultSnapshotContentVersions.get(raw) ?? 0;
+    return Array.isArray(raw) ? `${id}.${version}.${raw.length}` : `${id}.${version}`;
+  }
+
+  /**
+   * 与持久化快照内容对应的轻量指纹。结果是对象引用 + 内容版本，元数据按内容
+   * 序列化；pin 标记等仅影响标签展示、不会改变结果内容的字段不参与比较，
+   * 这样固定/取消固定不会触发整份快照重写。
+   */
+  function resultRunPersistenceFingerprint(run: NonNullable<QueryTab["resultRuns"]>[number]): string {
+    const payload = `${resultSnapshotObjectToken(run.result)}|${(run.results ?? []).map((result) => resultSnapshotObjectToken(result)).join(",")}`;
+    try {
+      return `${payload}|${JSON.stringify({
+        id: run.id,
+        connectionId: run.connectionId,
+        title: run.title,
+        customTitle: run.customTitle === true,
+        sequence: run.sequence,
+        sql: run.sql,
+        createdAt: run.createdAt,
+        sourceLabel: run.sourceLabel,
+        sourceName: run.sourceName,
+        sourceLabelKind: run.sourceLabelKind,
+        activeResultIndex: run.activeResultIndex,
+        resultGridRevision: run.resultGridRevision,
+        resultViewGeneration: run.resultViewGeneration,
+        batchSqlExecution: run.batchSqlExecution,
+        resultBaseSql: run.resultBaseSql,
+        resultEditorFingerprint: run.resultEditorFingerprint,
+        resultSortedSql: run.resultSortedSql,
+        resultSortColumn: run.resultSortColumn,
+        resultSortColumnIndex: run.resultSortColumnIndex,
+        resultSortDirection: run.resultSortDirection,
+        resultSortMode: run.resultSortMode,
+        orderByInput: run.orderByInput,
+        resultPageSql: run.resultPageSql,
+        resultPageLimit: run.resultPageLimit,
+        resultPageOffset: run.resultPageOffset,
+        resultExecutedPageLimit: run.resultExecutedPageLimit,
+        resultExecutedPageOffset: run.resultExecutedPageOffset,
+        resultCountSql: run.resultCountSql,
+        resultTotalRowCount: run.resultTotalRowCount,
+        resultTotalRowCountLoading: run.resultTotalRowCountLoading === true,
+        resultLocalSortOriginalRows: resultSnapshotObjectToken(run.resultLocalSortOriginalRows),
+        resultLocalSortOriginalLargeValueCells: resultSnapshotObjectToken(run.resultLocalSortOriginalLargeValueCells),
+        resultLocalSortOriginalRawKeyCells: resultSnapshotObjectToken(run.resultLocalSortOriginalRawKeyCells),
+        resultLocalSortOriginalMongoDocuments: resultSnapshotObjectToken(run.resultLocalSortOriginalMongoDocuments),
+        resultLocalSortOriginalMongoCopyDocuments: resultSnapshotObjectToken(run.resultLocalSortOriginalMongoCopyDocuments),
+        queryAnalysis: run.queryAnalysis,
+        querySourceColumns: run.querySourceColumns,
+        queryWriteTargets: run.queryWriteTargets,
+        resultColumnComments: run.resultColumnComments,
+        resultColumnTypeLabels: run.resultColumnTypeLabels,
+        queryDisplaySourceColumns: run.queryDisplaySourceColumns,
+        queryEditabilityReason: run.queryEditabilityReason,
+        mongoEditTarget: run.mongoEditTarget,
+        tableMeta: run.tableMeta,
+        multiDbExecution: run.multiDbExecution,
+      })}`;
+    } catch {
+      // 不可序列化的元数据宁可强制重写，也不能误判为“内容未变化”。
+      return `${payload}#${Date.now()}#${Math.random()}`;
+    }
+  }
+
   async function restoreResultRunPayload(tab: QueryTab, runId: string, isCurrent?: () => boolean) {
     const run = tab.resultRuns?.find((item) => item.id === runId);
     if (!run || run.result || run.results?.length) return run;
@@ -2169,6 +2259,8 @@ export const useQueryStore = defineStore("query", () => {
       },
     ])[0]!;
     tab.resultRuns = tab.resultRuns?.map((item) => (item.id === runId ? restoredRun : item));
+    // 刚恢复的负载与磁盘快照一致，后续回收无需再写一遍。
+    persistedResultSnapshotFingerprints.set(cacheKey, resultRunPersistenceFingerprint(restoredRun));
     return restoredRun;
   }
 
@@ -2191,7 +2283,6 @@ export const useQueryStore = defineStore("query", () => {
 
     const run = { ...tab.resultRuns[runIndex]!, pinned: tab.resultRuns[runIndex]!.pinned ? undefined : true };
     tab.resultRuns[runIndex] = run;
-    void persistResultRun(tab, run);
     return run.pinned === true;
   }
 
@@ -2199,7 +2290,8 @@ export const useQueryStore = defineStore("query", () => {
     const tab = tabs.value.find((item) => item.id === id);
     if (!tab || tab.mode !== "query" || !tab.result) return undefined;
     if (!tab.activeResultRunId) {
-      captureDisplayedResultRun(tab, tab.resultBaseSql ?? tab.lastExecutedSql ?? tab.sql);
+      // 固定只创建/标记结果批次，不在点击路径上序列化整份结果快照。
+      captureDisplayedResultRun(tab, tab.resultBaseSql ?? tab.lastExecutedSql ?? tab.sql, Date.now(), { persist: false });
     }
     return tab.activeResultRunId ? toggleResultRunPinned(id, tab.activeResultRunId) : undefined;
   }
@@ -2225,7 +2317,6 @@ export const useQueryStore = defineStore("query", () => {
       if (!run.pinned) return run;
       changed += 1;
       const updated = { ...run, pinned: undefined };
-      void persistResultRun(tab, updated);
       return updated;
     });
     return changed;
@@ -2280,6 +2371,7 @@ export const useQueryStore = defineStore("query", () => {
     if (removedRun?.resultSessionId) void closeResultRunSession(tab, removedRun);
     if (removedRun?.resultCacheKey) void deleteTabResultSnapshot(removedRun.resultCacheKey);
     if (removedRun) clearResultRunPayload(removedRun);
+    if (removedRun?.resultCacheKey) persistedResultSnapshotFingerprints.delete(removedRun.resultCacheKey);
     const wasActive = tab.activeResultRunId === runId;
     const remainingRuns = tab.resultRuns.filter((run) => run.id !== runId);
     tab.resultRuns = remainingRuns;
@@ -2329,7 +2421,10 @@ export const useQueryStore = defineStore("query", () => {
 
     for (const run of resultRuns) {
       closeOperations.push(releaseResultLargeValues(run.result, ...(run.results ?? [])));
-      if (run.resultCacheKey) void deleteTabResultSnapshot(run.resultCacheKey);
+      if (run.resultCacheKey) {
+        persistedResultSnapshotFingerprints.delete(run.resultCacheKey);
+        void deleteTabResultSnapshot(run.resultCacheKey);
+      }
       if (!run.resultSessionId || closedSessionIds.has(cursorKey(run, run.resultSessionId))) continue;
       closedSessionIds.add(cursorKey(run, run.resultSessionId));
       closeOperations.push(closeResultRunSession(tab, run));
@@ -2411,13 +2506,19 @@ export const useQueryStore = defineStore("query", () => {
     // replace its valid disk snapshot with an empty payload.
     if (!resultRunHasPayload(run)) return Promise.resolve(false);
     const key = run.resultCacheKey ?? resultRunCacheKey(tab.id, run.id);
+    const fingerprint = resultRunPersistenceFingerprint(run);
+    if (run.resultCacheKey && persistedResultSnapshotFingerprints.get(run.resultCacheKey) === fingerprint) {
+      // 磁盘快照已与内存内容一致：回收内存前不用再序列化整份结果。
+      run.resultCacheState = "memory";
+      return Promise.resolve(true);
+    }
     run.resultCacheKey = key;
     run.resultCacheState = "memory";
     return writeTabResultSnapshot(
       key,
       {
-        result: run.result,
-        results: run.results,
+        // 结果只保存在 resultRuns 里。顶层再放一份相同的 result 会让大结果快照
+        // 体积和编码时间几乎翻倍；run 快照的读取方都从 resultRuns 取负载。
         activeResultIndex: run.activeResultIndex,
         resultEditorFingerprint: run.resultEditorFingerprint,
         resultRuns: [run],
@@ -2440,7 +2541,10 @@ export const useQueryStore = defineStore("query", () => {
         cachedAt: Date.now(),
       },
       tab.connectionId,
-    );
+    ).then((cached) => {
+      if (cached) persistedResultSnapshotFingerprints.set(key, fingerprint);
+      return cached;
+    });
   }
 
   function evictInactiveResultRunPayloads(tab: QueryTab) {
@@ -2448,13 +2552,14 @@ export const useQueryStore = defineStore("query", () => {
     if (!activeRunId || !tab.resultRuns?.length) return;
 
     for (const run of tab.resultRuns) {
-      if (run.id === activeRunId || !resultRunHasPayload(run)) continue;
+      // 固定的结果常驻内存：切走后既不写快照也不释放，切回来可以立即显示。
+      if (run.id === activeRunId || run.pinned || !resultRunHasPayload(run)) continue;
       const runId = run.id;
       void closeResultRunSession(tab, run)
         .then(() => persistResultRun(tab, run))
         .then((cached) => {
           const currentRun = tab.resultRuns?.find((item) => item.id === runId);
-          if (!cached || !currentRun || currentRun.id === tab.activeResultRunId || !resultRunHasPayload(currentRun)) return;
+          if (!cached || !currentRun || currentRun.id === tab.activeResultRunId || currentRun.pinned || !resultRunHasPayload(currentRun)) return;
           if (tab.result === currentRun.result || (currentRun.results && tab.results === currentRun.results)) return;
           clearResultRunPayload(currentRun, { evicted: true });
         });
@@ -2783,6 +2888,7 @@ export const useQueryStore = defineStore("query", () => {
     tabs.value = restored.tabs;
     for (const tab of restored.tabs) {
       if (tab.mode === "data") {
+        persistedResultSnapshotFingerprints.delete(tabResultCacheKey(tab.id));
         void deleteTabResultSnapshot(tabResultCacheKey(tab.id));
       }
     }
@@ -5245,6 +5351,7 @@ export const useQueryStore = defineStore("query", () => {
       void closeClientConnectionSession(tabs.value[idx]);
     }
     clearResultRunSnapshots(tabs.value[idx]);
+    persistedResultSnapshotFingerprints.delete(tabResultCacheKey(id));
     void deleteTabResultSnapshot(tabResultCacheKey(id));
     releaseTabResultObjectPayloads(tabs.value[idx]);
     clearResultRuns(tabs.value[idx]);
@@ -5710,6 +5817,7 @@ export const useQueryStore = defineStore("query", () => {
         void closeClientConnectionSession(tab);
       }
       clearResultRunSnapshots(tab);
+      persistedResultSnapshotFingerprints.delete(tabResultCacheKey(tab.id));
       void deleteTabResultSnapshot(tabResultCacheKey(tab.id));
       releaseTabResultObjectPayloads(tab);
       clearResultRuns(tab);
@@ -5973,6 +6081,7 @@ export const useQueryStore = defineStore("query", () => {
     void closeResultSession(tab);
     void closeClientConnectionSession(tab);
     clearResultRunSnapshots(tab);
+    persistedResultSnapshotFingerprints.delete(tabResultCacheKey(tab.id));
     void deleteTabResultSnapshot(tabResultCacheKey(tab.id));
     releaseTabResultObjectPayloads(tab);
     clearResultRuns(tab);

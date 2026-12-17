@@ -1357,7 +1357,13 @@ describe("queryStore multi-statement errors", () => {
     const tab = store.tabs.find((item) => item.id === tabId)!;
     store.toggleActiveResultRunPinned(tabId);
     const run = tab.resultRuns?.[0];
-    expect(run?.resultCacheKey).toBeTruthy();
+    expect(run).toBeTruthy();
+    // Pinning does not write the snapshot itself; keep a disk-backed copy so
+    // the test can drop the in-memory payload and exercise the restore path.
+    const snapshotKey = "restored-active-run-snapshot";
+    run!.resultCacheKey = snapshotKey;
+    const cache = await import("@/lib/tabs/tabResultCache");
+    await cache.writeTabResultSnapshot(snapshotKey, cache.buildTabResultSnapshot(tab)!);
     run!.result = undefined;
     run!.results = undefined;
     tab.result = undefined;
@@ -1369,7 +1375,7 @@ describe("queryStore multi-statement errors", () => {
     expect(tab.resultRuns).toHaveLength(1);
     expect(tab.activeResultRunId).toBe(run?.id);
     expect(tab.result?.rows).toEqual([[1]]);
-    expect(mocks.tabResultSnapshots.has(run!.resultCacheKey!)).toBe(true);
+    expect(mocks.tabResultSnapshots.has(snapshotKey)).toBe(true);
 
     run!.result = undefined;
     run!.results = undefined;
@@ -1631,7 +1637,12 @@ describe("queryStore multi-statement errors", () => {
     const tab = store.tabs.find((item) => item.id === id)!;
     expect(store.toggleActiveResultRunPinned(id)).toBe(true);
     const run = tab.resultRuns![0]!;
-    const snapshot = mocks.tabResultSnapshots.get(run.resultCacheKey!) as Awaited<ReturnType<typeof cache.readTabResultSnapshot>>;
+    // Pinning no longer writes the full result snapshot. Produce the disk copy
+    // that the eviction path would have written before simulating an evicted run.
+    const snapshotKey = "disk-backed-run-snapshot";
+    run.resultCacheKey = snapshotKey;
+    await cache.writeTabResultSnapshot(snapshotKey, cache.buildTabResultSnapshot(tab)!);
+    const snapshot = mocks.tabResultSnapshots.get(snapshotKey) as Awaited<ReturnType<typeof cache.readTabResultSnapshot>>;
     tab.result = undefined;
     tab.results = undefined;
     run.result = undefined;
